@@ -29,6 +29,11 @@ sim = [
     "tqdm>=4.66",
     "cma>=4.0",
     "imageio>=2.35",
+    "tensorboard>=2.21.0",
+    "wandb>=0.31.0",
+    "joblib>=1.6.0",
+    "huggingface-hub>=2.4.0",
+    "imageio-ffmpeg>=0.7.0",
 ]
 # Terrain: USGS 3DEP lidar GeoTIFFs.
 terrain = [
