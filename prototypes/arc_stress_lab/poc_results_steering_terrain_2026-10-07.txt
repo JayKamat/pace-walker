@@ -1,0 +1,27 @@
+ARC-RL Leaper-v1, scripted CPG gait ("fast"), cloud container CPU, MUJOCO_GL=disable. One sim step = 0.05 s of game time.
+
+1) Steering with one knob s in [-1, 1] (shorter hip strides on one side; no training)
+steer -0.6: turned -553 deg in 50 s, no fall
+steer -0.3: turned -279 deg in 45 s, FELL at 45 s
+steer  0.0: turned   -2 deg in 50 s, walked 36.7 m straight
+steer +0.3: turned +389 deg in 50 s, no fall
+steer +0.6: turned +382 deg in 19 s, FELL at 19 s
+
+Waypoint following (proportional heading controller, 0.6 m arrival radius)
+square 4x4 m : 4/4 waypoints, 31.2 s, no fall
+u-turn       : 3/3 waypoints, 27.1 s, no fall
+zigzag       : 2/4 waypoints, FELL at 23.8 s   <- sharp turns topple it
+
+2) Crossing custom terrain regions (straight walking, region spans x = 3..9 m, 5 seeds each; crossed = past x = 9 m)
+region         crossed  fell
+flat           5/5      0/5
+rubble 2 cm    5/5      0/5
+rubble 5 cm    3/5      0/5
+rubble 8 cm    0/5      3/5
+step 5 cm      3/5      2/5
+step 8 cm      0/5      4/5
+step 12 cm     0/5      4/5
+slope 8 deg    1/5      4/5
+slope 15 deg   0/5      5/5
+
+Usage: python -I poc_steering.py /path/to/ARC_RL ; python -I poc_terrain_regions.py /path/to/ARC_RL /tmp/xml_out

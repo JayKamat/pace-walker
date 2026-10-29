@@ -1,0 +1,11 @@
+# Each area has an owner who reviews PRs touching it. Replace the handles with real
+# GitHub usernames once the repo exists, then remove the leading "# " on each line.
+# * @JAY_GITHUB @HENRY_GITHUB
+# /src/pace/sim/      @JAY_GITHUB
+# /src/pace/gait/     @JAY_GITHUB
+# /src/pace/terrain/  @HENRY_GITHUB
+# /src/pace/data/     @HENRY_GITHUB
+# /src/pace/models/   @HENRY_GITHUB
+# /src/pace/planner/  @HENRY_GITHUB
+# /src/pace/cost/     @HENRY_GITHUB
+# /src/pace/eval/     @JAY_GITHUB @HENRY_GITHUB

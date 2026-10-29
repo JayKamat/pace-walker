@@ -1,0 +1,7 @@
+# Real sites. Exactly one site is held out for the final test and never used in training.
+sites:
+  quincy:
+    name: Quincy Quarries, MA
+    lidar_tile: USGS_1M_19_x33y468_MA_CentralEastern_2021_B21
+    crs: EPSG:26919   # UTM 19N
+    split: train

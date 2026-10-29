@@ -1,0 +1,14 @@
+ARC-RL Leaper-v1, scripted CPG gait (preset "fast"), 1000 steps, seed 0, damage/shove applied at step 300.
+Run in the cloud container (Linux CPU, MuJoCo via gymnasium[mujoco], MUJOCO_GL=disable).
+
+intact           dist 36.71 m  no fall          0.564 ms/step
+leg fl disabled  dist 11.08 m  FELL at step 419
+leg fr disabled  dist 18.58 m  no fall
+leg rl disabled  dist 10.09 m  FELL at step 330
+leg rr disabled  dist 10.04 m  no fall
+shove 1.0 m/s    dist 36.99 m  no fall
+shove 2.0 m/s    dist 37.19 m  no fall
+shove 4.0 m/s    dist 10.56 m  FELL at step 322
+fl + shove 2     dist 10.45 m  FELL at step 647   <- combined failure: each alone is weaker than the pair
+
+Usage: python -I poc_leg_loss_and_shove.py /path/to/ARC_RL   (needs gymnasium[mujoco], h5py, imageio; set MUJOCO_GL=disable if no display)

@@ -1,0 +1,6 @@
+# Prices used by pace.cost. Every number needs a source in docs/sources.md before it is used
+# in a result. Leave as null until filled.
+energy_usd_per_kwh: null
+operator_usd_per_hour: null
+robot_usd_per_hour: null
+fall_usd: null
