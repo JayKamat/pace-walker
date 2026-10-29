@@ -32,19 +32,28 @@ that both of us approve.
 
 ## Branches and pull requests
 
-- `main` always passes CI. Nobody pushes to it directly.
-- One branch per task: `jay/payload-mass`, `henry/lidar-tiles`.
+```
+jay/<task>  ──PR, 1 review──┐
+                            ├──►  dev  ──(frozen for now)──►  main
+henry/<task> ──PR, 1 review─┘
+```
+
+- **`main`** is the safe, known-good copy. It is locked: no pushes and no merges for now.
+  We will open it later (a `dev` → `main` PR) once we agree `dev` is stable.
+- **`dev`** is where reviewed work lands. Nobody pushes to it directly. Every change arrives
+  through a pull request with at least 1 approving review and green CI.
+- **Your own branches**: one per task, prefixed with your name: `jay/payload-mass`,
+  `henry/lidar-tiles`. Start them from `dev`, and open the PR against `dev` (not `main`).
 - Small PRs (under ~400 lines), each with a test. The other person reviews within a day.
 - Merge with "Squash and merge" once CI is green and the review is approved, then delete the branch.
-- Before starting work: `git switch main && git pull`, then `git switch -c <you>/<task>`.
 
 ```bash
-git switch main && git pull
+git switch dev && git pull
 git switch -c jay/payload-mass
 # ... edit, test ...
 git add -A && git commit -m "sim: add payload as torso mass"
 git push -u origin jay/payload-mass
-gh pr create --fill           # or open the PR on github.com
+gh pr create --base dev --fill   # or open the PR on github.com, base: dev
 ```
 
 ## What goes where
