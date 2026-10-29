@@ -52,7 +52,7 @@ def _use_gl_for_video() -> None:
         raise RuntimeError(
             "MuJoCo was already imported with rendering disabled; run video in a fresh process."
         )
-    os.environ["MUJOCO_GL"] = "egl"
+    os.environ["MUJOCO_GL"] = "glfw" if sys.platform == "darwin" else "egl"
 
 
 def _controller_class():
