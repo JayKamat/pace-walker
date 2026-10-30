@@ -1,0 +1,110 @@
+# AGENTS.md: shared context for AI assistants
+
+Read this first. Jay and Henry each work with an AI assistant (Claude Code, Codex, Copilot,
+Cursor, ...); this file keeps them in sync. `CLAUDE.md` imports it. Change it only in a PR
+both of us approve.
+
+## The project
+
+**PACE: Payload-Aware, Cost-Efficient Walking over real terrain.** CS 5130 final project
+(Northeastern, Fall 2026), Theme 4 "Reasoning, Search & Decision Systems": path-finding under
+uncertainty. Jagannath (Jay) Kamat and Henry Mitrano. A four-legged robot (ARC-RL Leaper in
+MuJoCo) learns to carry a load over real rough terrain, plans routes that keep it on its
+feet, and prices each job in dollars.
+
+How and where should a legged robot walk with a load so each job costs the least, and when
+is walking the best fit at all? One currency ties it together:
+`cost in $ = energy + time + C_fall × (−ln P(no fall))`.
+
+Pipeline: real lidar terrain → simulated walks (ARC-RL Leaper in MuJoCo, with payload) →
+walk table (Parquet + DuckDB) → fall / energy / speed models → A* route planner over
+(tile, 8 headings) → cost per job → held-out site evaluation.
+
+The plan is the 81-slide **master deck** (not in this repo; Jay and Henry have it).
+[docs/DECK_MAP.md](docs/DECK_MAP.md) maps every deck section, slide and data slot to code here.
+[docs/ROADMAP.md](docs/ROADMAP.md) is the phase checklist. Start with those two.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `src/pace/` | the package, one subpackage per pipeline stage (see README "Pipeline") |
+| `src/pace/sim/rollout.py` | `WalkRecord`: the walk table contract between Jay's sim and Henry's data/models |
+| `configs/metrics.yaml` | one definition per metric (fall, energy, CoT, cost per job, split) |
+| `tests/test_contracts.py` | first test for each module contract, `xfail` until implemented |
+| `third_party/ARC_RL` | robot + envs, git submodule pinned at `abca8c8`. **Never edit it.** |
+| `prototypes/` | Oct 7 / Oct 19 experiments. Reference only, never edit, not linted |
+| `docs/DATA_DICTIONARY.md` | every logged field of the stock gait, observation layout, reward terms |
+| `reports/` | progress report, final talk/report, `figures/slotNN_<name>.png` for deck data slots |
+| `data/`, `runs/` | local outputs, gitignored; share big files via the team Drive |
+
+## Owners
+
+Jay: `sim`, `gait`, `train`, `play`, repo/CI/setup. Henry: `terrain`, `data`, `models`,
+`planner`, `cost`. Both: `safety`, `eval`. The owner writes the code; the other reviews.
+Stubs say `TODO (<owner>)`; do not implement someone else's stub without asking them.
+
+## Commands
+
+```bash
+uv sync --all-extras          # install (Python 3.12, exact versions from uv.lock)
+uv run pace doctor            # setup check, must end with "All good."
+uv run pytest                 # all tests; -m "not sim" skips MuJoCo tests
+uv run ruff check . && uv run ruff format --check .
+uv run pace gait-check [--video] [--log-steps]   # measure the stock trot
+uv run pace walk-log          # 45 flat-ground walks -> data/processed/walks.parquet
+uv run pace play              # drive the robot live (macOS re-launches under mjpython)
+uv add <pkg>                  # add a dependency; commit pyproject.toml AND uv.lock
+# ARC-RL's own SAC training (run from repo root; the DISPLAY/WANDB prefix is for macOS):
+DISPLAY=:0 WANDB_MODE=disabled MUJOCO_GL=disable PYTHONPATH=third_party/ARC_RL \
+  uv run python third_party/ARC_RL/main.py --algo sac --env leaper --checkpoint-dir runs/sac
+```
+
+## Rules for assistants
+
+**Git**
+- Never commit or push to `main` or `dev`. Work on `<person>/<task>` branches
+  (`jay/...`, `henry/...`), and commit only on the branch the human named.
+- Never merge, rebase, reset, force-push or amend shared history. Never open or merge a PR
+  unless the human asks. The human reviews, pushes and opens the PR into `dev`.
+- If unsure whether you may commit, stage with `git add` and ask.
+
+**Commit messages:** `type : Short imperative summary` (space before the colon). Types:
+feat, fix, hack (temporary workaround), docs, test, build (deps, pyproject, uv.lock), ci,
+refactor, perf, chore. Details: [docs/COMMITS.md](docs/COMMITS.md).
+
+**Code**
+- Python 3.12, `uv` only (no pip, no conda). Ruff line length 100. Tests for every function;
+  sim tests get `@pytest.mark.sim`.
+- Before saying "done": `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`,
+  `uv run pace doctor`.
+- Keep the stock ARC-RL Leaper and its CPG trot unchanged unless the humans decide otherwise.
+  Load = extra torso mass (`pace.sim.leaper.make_env(payload_frac)`, body index 1).
+- Metrics come from `configs/metrics.yaml`; don't invent a second definition.
+
+**Results**
+- Every result is **simulation only**; say so on every figure and number.
+- The stock Leaper weighs 0.22 kg with 150 N·m motors and heavy joints: payload barely
+  changes it, and absolute energy / CoT are meaningless. Report ratios and comparisons only.
+- Never put a future result in docs or the deck. Unproduced results are data slots.
+- Label status like the deck: VERIFIED (our run), PRELIMINARY, PROPOSED, ILLUSTRATIVE,
+  ESTIMATE, TOY EXAMPLE.
+- The held-out test site (`configs/sites.yaml`, `split: test`) is read only at the very end.
+
+**Writing submitted docs** (reports, slides, README)
+- Plain language. Frame PACE by its own strengths and researched use cases. Drones and other
+  approaches are complementary, never "they can't, so use ours".
+- No team roles and no calendar dates in submitted docs (phase order only).
+- No invented numbers or citations: every number comes from a command in this repo or a
+  cited source. Never commit `data/` or `runs/`.
+- Owners write their module's science; an assistant explains, reviews and tests. Both of us
+  must be able to explain every part.
+
+**macOS quirks:** gymnasium video needs `MUJOCO_GL=glfw` (the gait-check harness sets it);
+the live viewer needs `mjpython` (`pace play` handles it); ARC-RL's own `main.py` needs
+`DISPLAY=:0 WANDB_MODE=disabled` on a Mac.
+
+## Current state
+
+See [docs/STATUS.md](docs/STATUS.md) (what works, measured numbers, open items) and
+[docs/ROADMAP.md](docs/ROADMAP.md) (what's next).

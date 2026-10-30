@@ -7,24 +7,29 @@ Jagannath Kamat and Henry Mitrano.
 
 ## Pipeline
 
+One package per stage, in the order of the master deck's sections
+(full map: [docs/DECK_MAP.md](docs/DECK_MAP.md); plan: [docs/ROADMAP.md](docs/ROADMAP.md)).
+
 ```
-terrain  ->  sim  ->  gait  ->  data  ->  models  ->  planner  ->  cost  ->  eval
-USGS lidar   MuJoCo   CPG      Parquet   fall /      A* over      $ per     held-out site,
-2 m tiles    Leaper   tuning   DuckDB    energy /    (tile,       step and  baselines,
-             + load            semantic  speed       heading)     per job   confidence
-                               layer                                         intervals
+BUILD             ADAPT            LEARN             OPTIMIZE   COST     SAFETY     TEST
+terrain -> sim -> gait / train -> data -> models -> planner -> cost -> safety -> eval
+USGS      MuJoCo   CPG + CMA-ES    Parquet  fall /    A* over    $ per    keep-outs, held-out
+lidar,    Leaper   baseline; SAC   DuckDB,  energy /  (tile,     job,     load cap,  site, 95%
+2 m tiles + load   load fine-tune  metrics  speed     heading)   best fit sim-only   intervals
 ```
 
-| Package | What it does |
-|---|---|
-| `pace.terrain` | Real-site lidar to 2 m tiles with slope, roughness, step height; procedural terrain |
-| `pace.sim` | ARC-RL Leaper in MuJoCo with payload; one logged walk per call |
-| `pace.gait` | Gait search: grid, random, CMA-ES |
-| `pace.data` | Walk logs in Parquet, DuckDB queries, semantic layer, splits by site |
-| `pace.models` | Fall probability, energy, speed; baseline vs boosted; calibration |
-| `pace.planner` | A* and baselines (Dijkstra, weighted A*, shortest path, slope cut-off) |
-| `pace.cost` | Dollar cost per step and per job; best-fit map |
-| `pace.eval` | End-to-end evaluation against baselines |
+| Package | Deck | What it does |
+|---|---|---|
+| `pace.terrain` | BUILD 16–23 | Real-site lidar to 2 m tiles with slope, roughness, step height; procedural terrain |
+| `pace.sim` | BUILD 16–23 | ARC-RL Leaper in MuJoCo with payload; `walk()` returns one `WalkRecord` |
+| `pace.gait` | ADAPT 28 | Stock trot check, then grid / random / CMA-ES tuning of the trot (baseline walker) |
+| `pace.train` | ADAPT 24–31 | SAC base walker and the load fine-tune (90 % stop rule) |
+| `pace.data` | LEARN 32, 13 | Walk table in Parquet, DuckDB views, semantic layer (`configs/metrics.yaml`) |
+| `pace.models` | LEARN 33–40 | Fall probability, energy, speed; baseline vs boosted; calibration |
+| `pace.planner` | OPTIMIZE 41–49 | A* and baselines (Dijkstra, weighted A*, shortest path, slope cut-off) |
+| `pace.cost` | COST 50–57 | Dollar cost per step and per job; best-fit map |
+| `pace.safety` | SAFETY 58–60 | Hard keep-outs, load limit, unknown terrain never priced, sim-only labels |
+| `pace.eval` | TEST 61–66 | Held-out site evaluation against baselines, 95 % intervals |
 
 ## Quick start
 
@@ -38,17 +43,49 @@ uv run pace doctor          # checks packages, ARC-RL and steps the robot once
 uv run pytest               # unit tests
 ```
 
+## Play it
+
+Drive the stock Leaper (ARC-RL's own trot, unchanged) live in a MuJoCo window:
+
+```bash
+uv run pace play                          # or: --preset fast --payload 0.2
+```
+
+On macOS this re-launches itself under `mjpython`, which MuJoCo's viewer needs there.
+The camera follows the robot. Steering holds a target heading using the Oct 7 trick:
+shorter hip strides on one side.
+
+| Key | Does |
+|---|---|
+| ↑ / ↓ | faster / slower trot (slow, medium, fast) |
+| ← / → | turn the target heading 30° left / right |
+| Enter | go straight (target = current heading) |
+| 6 | payload 0 → 20% → 40% of body mass |
+| 7 | shove the torso sideways (2 m/s) |
+| 8 | front-left leg loss on / off |
+| 9 or Backspace | reset |
+| Space | pause / resume |
+
+A fall is counted, shown for 1 s, then the robot resets. The status panel (top left)
+shows trot, payload, speed, heading, distance, falls and leg loss. Tab hides the viewer's
+side panels. Letter keys toggle the viewer's visual flags, so the game avoids them.
+
+To measure the gait instead of playing: `uv run pace gait-check --video --log-steps`
+(fields explained in [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md)).
+
 ## Repo layout
 
 ```
 src/pace/        the package (one folder per pipeline stage)
 tests/           unit tests (pytest); `-m sim` marks tests that need MuJoCo
-configs/         sites, prices and run settings (YAML)
+configs/         sites, prices, metric definitions (metrics.yaml = semantic layer)
 data/            local only, not in git (see data/README.md)
+runs/            local run outputs (CSV, Parquet, videos), not in git
+reports/         progress report, final talk/report, figures for the deck's data slots
 third_party/     ARC-RL robot code, pinned git submodule (MIT)
 prototypes/      early experiments kept for reference
 notebooks/       exploration only
-docs/            setup guide, team workflow
+docs/            setup, workflow, commit style, deck map, roadmap, data dictionary
 ```
 
 ## Credits

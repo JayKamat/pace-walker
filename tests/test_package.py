@@ -2,7 +2,18 @@ import importlib
 
 import pace
 
-SUBPACKAGES = ["terrain", "sim", "gait", "data", "models", "planner", "cost", "eval"]
+SUBPACKAGES = [
+    "terrain",
+    "sim",
+    "gait",
+    "train",
+    "data",
+    "models",
+    "planner",
+    "cost",
+    "safety",
+    "eval",
+]
 
 
 def test_version():
