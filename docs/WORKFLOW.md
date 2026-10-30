@@ -21,7 +21,7 @@ The owner writes the code; the other person reviews it, so both of us understand
 The split works because the two halves meet at two fixed points. Change them only in a PR
 that both of us approve.
 
-1. **Walk log** (`pace.sim.rollout.WalkLog`): Jay's simulator writes these; Henry's storage
+1. **Walk record** (`pace.sim.rollout.WalkRecord`, deck slide 13): Jay's simulator writes these; Henry's storage
    and models read them. Until real walks exist, Henry can build on fake rows with the same fields.
 2. **Terrain tile** (heightfield + features from `pace.terrain`): Henry produces them; Jay's
    simulator walks on them. Until real tiles exist, Jay uses flat and procedural ground.
