@@ -55,6 +55,35 @@ def gait_check(
     typer.echo(f"Results in {out}")
 
 
+@app.command()
+def play(
+    preset: str = typer.Option("medium", help="CPG preset: slow, medium or fast."),
+    payload: float = typer.Option(0.0, help="Extra torso mass as a fraction of body mass."),
+    seed: int = typer.Option(0, help="Reset seed."),
+):
+    """Open a MuJoCo window and drive the stock Leaper live (keys are printed at start)."""
+    import os
+    import sys
+    from pathlib import Path
+
+    # MuJoCo's passive viewer on macOS only works under `mjpython` (ships with the mujoco
+    # wheel). Re-launch this same command under it once.
+    if sys.platform == "darwin" and not os.environ.get("PACE_UNDER_MJPYTHON"):
+        mjpython = Path(sys.executable).parent / "mjpython"
+        if not mjpython.exists():
+            raise typer.BadParameter(
+                f"mjpython not found at {mjpython}; run `uv sync --all-extras`."
+            )
+        os.environ["PACE_UNDER_MJPYTHON"] = "1"
+        args = ["--preset", preset, "--payload", str(payload), "--seed", str(seed)]
+        os.execv(str(mjpython), [str(mjpython), "-m", "pace", "play", *args])
+
+    os.environ["MUJOCO_GL"] = "glfw"  # the viewer needs a real window
+    from pace.play import play as run_play
+
+    run_play(preset, payload, seed)
+
+
 # Pipeline stages get their own commands as they are built, e.g.
 #   pace terrain fetch --site quincy     (Henry)
 #   pace sim walk --payload 0.2          (Jay)
