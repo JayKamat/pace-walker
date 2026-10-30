@@ -38,6 +38,36 @@ uv run pace doctor          # checks packages, ARC-RL and steps the robot once
 uv run pytest               # unit tests
 ```
 
+## Play it
+
+Drive the stock Leaper (ARC-RL's own trot, unchanged) live in a MuJoCo window:
+
+```bash
+uv run pace play                          # or: --preset fast --payload 0.2
+```
+
+On macOS this re-launches itself under `mjpython`, which MuJoCo's viewer needs there.
+The camera follows the robot. Steering holds a target heading using the Oct 7 trick:
+shorter hip strides on one side.
+
+| Key | Does |
+|---|---|
+| ↑ / ↓ | faster / slower trot (slow, medium, fast) |
+| ← / → | turn the target heading 30° left / right |
+| Enter | go straight (target = current heading) |
+| 6 | payload 0 → 20% → 40% of body mass |
+| 7 | shove the torso sideways (2 m/s) |
+| 8 | front-left leg loss on / off |
+| 9 or Backspace | reset |
+| Space | pause / resume |
+
+A fall is counted, shown for 1 s, then the robot resets. The status panel (top left)
+shows trot, payload, speed, heading, distance, falls and leg loss. Tab hides the viewer's
+side panels. Letter keys toggle the viewer's visual flags, so the game avoids them.
+
+To measure the gait instead of playing: `uv run pace gait-check --video --log-steps`
+(fields explained in [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md)).
+
 ## Repo layout
 
 ```
