@@ -5,14 +5,18 @@
 | Area | Owner | Main files |
 |---|---|---|
 | Simulator, payload, walk logging | Jay | `src/pace/sim/` |
-| Gait search | Jay | `src/pace/gait/` |
+| Stock gait check, gait search (CPG + CMA-ES) | Jay | `src/pace/gait/` |
+| SAC walker and load fine-tune | Jay | `src/pace/train/` |
 | Terrain from lidar, procedural terrain | Henry | `src/pace/terrain/` |
 | Storage, semantic layer | Henry | `src/pace/data/` |
 | Fall / energy / speed models | Henry | `src/pace/models/` |
 | Route planner | Henry | `src/pace/planner/` |
 | Dollar cost, best-fit map | Henry | `src/pace/cost/` |
+| Safety guards (keep-outs, load limit, sim-only labels) | both | `src/pace/safety/` |
 | Evaluation | both | `src/pace/eval/` |
-| Repo, CI, setup | Jay | everything else |
+| Repo, CI, setup, `pace play` | Jay | everything else |
+
+Which deck slides each area feeds: [DECK_MAP.md](DECK_MAP.md). What is next: [ROADMAP.md](ROADMAP.md).
 
 The owner writes the code; the other person reviews it, so both of us understand every part.
 
