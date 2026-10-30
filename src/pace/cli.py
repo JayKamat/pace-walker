@@ -55,6 +55,40 @@ def gait_check(
     typer.echo(f"Results in {out}")
 
 
+@app.command("walk-log")
+def walk_log(
+    presets: str = typer.Option("slow,medium,fast", help="Comma-separated CPG presets."),
+    loads: str = typer.Option("0,0.2,0.4", help="Comma-separated load fractions (0-0.4)."),
+    seeds: int = typer.Option(5, help="Seeds per setting (0..N-1)."),
+    steps: int = typer.Option(1000, help="Max control steps per walk (0.05 s each)."),
+    out: str = typer.Option("", help="Output Parquet (default data/processed/walks.parquet)."),
+):
+    """Log stock-trot walks on flat ground as WalkRecord rows (deck slide 13) to Parquet."""
+    from dataclasses import asdict
+    from pathlib import Path
+
+    import pandas as pd
+
+    from pace.paths import PROCESSED
+    from pace.sim.rollout import walk_grid
+
+    preset_list = [p.strip() for p in presets.split(",") if p.strip()]
+    load_list = [float(x) for x in loads.split(",") if x.strip()]
+    records = walk_grid(preset_list, load_list, range(seeds), steps)
+    df = pd.DataFrame([asdict(r) for r in records])
+    path = Path(out) if out else PROCESSED / "walks.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+    summary = df.groupby(["walker", "gait", "load_frac"], sort=False).agg(
+        walks=("walk_id", "size"),
+        falls=("fell", "sum"),
+        speed_mps=("speed_mps", "mean"),
+        cot=("cot", "mean"),
+    )
+    typer.echo(summary.round(3).to_string())
+    typer.echo(f"{len(df)} walks -> {path}")
+
+
 @app.command()
 def play(
     preset: str = typer.Option("medium", help="CPG preset: slow, medium or fast."),
