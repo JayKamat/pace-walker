@@ -1,64 +1,104 @@
-# Setup
+# PACE setup: get the same setup as Jay
 
-Same steps on both laptops. Takes about 10 minutes, most of it downloading packages.
+About 15 minutes, mostly downloads. When you're done, `pace doctor` says "All good.", all
+tests pass, and you can drive the robot in a window. Questions: ask Jay.
 
-## 1. Tools (once per laptop)
+## 1. Install the tools (once)
 
 | Tool | Mac | Windows |
 |---|---|---|
 | git | `xcode-select --install` | [git-scm.com](https://git-scm.com/download/win) |
-| uv | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `powershell -c "irm https://astral.sh/uv/install.ps1 \| iex"` |
-| VS Code | extensions: Python, Jupyter, Ruff (VS Code offers them when you open the repo) | same |
-| GitHub login | `gh auth login` (`brew install gh`) or a personal access token | same, or GitHub Desktop |
+| uv (Python manager) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `powershell -c "irm https://astral.sh/uv/install.ps1 \| iex"` |
+| GitHub access | [GitHub Desktop](https://desktop.github.com), or `brew install gh` then `gh auth login` | GitHub Desktop, or `winget install GitHub.cli` then `gh auth login` |
+| Editor | VS Code (it offers the Python, Jupyter and Ruff extensions when you open the repo) | same |
 
-You do not need to install Python yourself: uv downloads Python 3.12 for this repo.
+You don't install Python yourself: uv downloads Python 3.12 for this repo only.
+Close and reopen the terminal after installing uv.
 
 ## 2. Get the code
 
+The repo is private: accept Jay's GitHub invite first (email, or github.com → notifications).
+
+**With GitHub Desktop:** File → Clone repository → `JayKamat/pace-walker`. Then open a
+terminal in that folder (Repository → Open in Terminal) and run
+`git submodule update --init` if `third_party/ARC_RL` is empty.
+
+**Or in a terminal:**
+
 ```bash
-git clone --recurse-submodules https://github.com/<owner>/pace-walker.git
+git clone --recurse-submodules https://github.com/JayKamat/pace-walker.git
 cd pace-walker
+git switch dev                 # or the branch Jay asks you to review, e.g. jay/initial-setup
+git submodule update --init    # after any switch: robot code (ARC-RL) at the pinned commit
 ```
 
-`--recurse-submodules` also downloads ARC-RL (the robot) into `third_party/ARC_RL` at the exact
-commit we use. If you forgot it: `git submodule update --init`.
+## 3. Install and check
 
-## 3. Install
-
-Mac / Linux: `./scripts/setup.sh` (does everything below).
-
-By hand (any OS):
+Mac / Linux, one command:
 
 ```bash
-uv sync --all-extras        # creates .venv with Python 3.12 and the exact versions in uv.lock
-uv run pre-commit install   # runs the linter before each commit
-uv run pace doctor          # should end with "All good."
-uv run pytest               # all tests should pass
+./scripts/setup.sh
 ```
 
-Only need the data/model side (no robot)? `uv sync --extra terrain` is enough; sim tests are
-skipped automatically.
-
-## 4. VS Code
-
-Open the `pace-walker` folder. Command Palette, "Python: Select Interpreter", pick `.venv`.
-The Testing panel then shows every test. For notebooks, pick the `.venv` kernel.
-
-## 5. Everyday commands
+It runs these (run them by hand on Windows):
 
 ```bash
-git pull                     # get the other person's merged work
-uv sync --all-extras         # after a pull that changed pyproject.toml or uv.lock
-uv run pytest                # all tests
-uv run pytest -m "not sim"   # skip the MuJoCo tests (faster)
-uv run ruff check --fix . && uv run ruff format .
-uv run pace --help           # pipeline commands
-uv add <package>             # add a dependency (updates pyproject.toml and uv.lock; commit both)
+uv sync --all-extras          # .venv with Python 3.12 and the exact package versions in uv.lock
+uv run pre-commit install     # lint check before every commit
+uv run pace doctor            # must end with "All good."
+uv run pytest                 # all pass; contract tests show as "xfailed" (not built yet)
+```
+
+## 4. See it work
+
+```bash
+uv run pace play                       # drive the robot live (tested on macOS only): arrows steer and change speed,
+                                       # 6 payload, 7 shove, 8 leg loss, 9 reset, Space pause
+uv run pace gait-check --video         # measure the stock trot -> runs/gait_check_<time>/
+uv run pace walk-log                   # 45 walks -> data/processed/walks.parquet
+```
+
+On a Mac, `pace play` restarts itself under `mjpython` (MuJoCo's viewer needs it); that's normal.
+
+## 5. Your AI assistant
+
+Point your assistant (Claude Code, Codex, Copilot, Cursor, ...) at **`AGENTS.md`** in the repo
+root. It holds the project context, who owns what, and the rules: never push to `main` or
+`dev`, work on `henry/<task>` branches, commit messages like `feat : Add tile features`,
+everything labelled "simulation only". Claude Code reads it automatically through `CLAUDE.md`,
+and `.claude/settings.json` blocks pushes to main/dev, force-pushes and merges.
+Put personal preferences in `CLAUDE.local.md` (not committed).
+
+## 6. How we work
+
+1. `git switch dev && git pull`, then `git switch -c henry/<task>`.
+2. Code + tests. Before committing: `uv run pytest`, `uv run ruff check .`, `uv run ruff format .`.
+3. Commit with `type : Summary` (see [COMMITS.md](COMMITS.md)), push your branch.
+4. Open a PR into `dev`; the other person reviews; squash-merge when CI is green.
+
+Which code is yours and what's next: [WORKFLOW.md](WORKFLOW.md), [DECK_MAP.md](DECK_MAP.md),
+[ROADMAP.md](ROADMAP.md). The walk table you'll read is `WalkRecord` in
+`src/pace/sim/rollout.py`; fields are explained in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
+
+## Everyday commands
+
+```bash
+git pull && uv sync --all-extras    # after pulling: picks up new packages from uv.lock
+uv run pytest -m "not sim"          # fast tests without MuJoCo
+uv run pace --help                  # every pipeline command
+uv add <package>                    # new dependency; commit pyproject.toml AND uv.lock
 ```
 
 ## Troubleshooting
 
-- `pace doctor` says ARC-RL missing: `git submodule update --init`.
-- MuJoCo window errors on a server: `export MUJOCO_GL=disable` (or `egl`).
-- `uv sync` changed nothing after a pull: someone forgot to commit `uv.lock`.
-- Apple Silicon: everything here has native arm64 wheels; no Rosetta needed.
+| Problem | Fix |
+|---|---|
+| `pace doctor`: ARC-RL missing | `git submodule update --init` |
+| `uv: command not found` | reopen the terminal, or add `~/.local/bin` to PATH |
+| `pace play` on Mac: "requires mjpython" | run it via `uv run pace play`, not `python` directly |
+| Video error "MUJOCO_GL must be one of glfw, egl, osmesa" | Mac: `export MUJOCO_GL=glfw`; Linux server: `egl` |
+| ARC-RL's own `main.py` crashes with "MUJOCO_GL: egl" on Mac | prefix it with `DISPLAY=:0 WANDB_MODE=disabled` |
+| `git push` asks for a username | sign in with GitHub Desktop or `gh auth login` |
+| Packages out of date after a pull | `uv sync --all-extras` |
+
+Apple Silicon is fully supported (native arm64 wheels, no Rosetta).
