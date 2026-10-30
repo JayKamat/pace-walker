@@ -15,7 +15,7 @@ in place (xfail), science not written · **planned** = nothing in the repo yet.
 | WHY | 5–9 | — (story, references) | — | — | both | — |
 | SYSTEM | 10–15 | `pyproject.toml`, `tests/`, `.github/workflows/ci.yml`, `configs/metrics.yaml` (slide 13), module contracts (slide 11) | `pace doctor`, `pytest` | — | Jay | done (contracts are stubs) |
 | BUILD: terrain | 16, 18 | `pace.terrain` (`site.load_site`, `features`, `lidar`) | `pace terrain fetch` (planned) | 39 (with LEARN) | Henry | stub |
-| BUILD: sim + logger | 16, 17, 19–22 | `pace.sim` (`leaper.make_env`, `rollout.walk` → `WalkRecord`) | `pace walk-log` (planned, `jay/walk-log`) | 23 | Jay | stub |
+| BUILD: sim + logger | 16, 17, 19–22 | `pace.sim` (`leaper.make_env`, `rollout.walk` → `WalkRecord`) | `pace walk-log` → `data/processed/walks.parquet` | 23 | Jay | done on flat ground (stock trot); terrain and SAC to come |
 | BUILD: stock gait evidence | 21, 22 | `pace.gait.cpg_check`, `pace.play` | `pace gait-check [--video] [--log-steps]`, `pace play` | 22 (re-run), 23 | Jay | done |
 | ADAPT: CPG baseline + CMA-ES | 28 | `pace.gait` (`search.py`) | `pace gait search` (planned) | 31 | Jay | stub |
 | ADAPT: SAC walker + load fine-tune | 24–27, 29 | `pace.train` (`finetune.py`) | `pace train base` / `pace train finetune` (planned) | 30, 31 | Jay | stub |
