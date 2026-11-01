@@ -5,21 +5,9 @@ TODO (Henry): implement ``load_site`` with rasterio (see ``lidar.py``) and ``fea
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from pace.core.types import TileGrid
 
-import numpy as np
-
-
-@dataclass
-class TileGrid:
-    """One site as 2 m cells. Arrays share the same (rows, cols) shape."""
-
-    site: str
-    cell_m: float
-    slope_deg: np.ndarray
-    roughness_m: np.ndarray
-    step_m: np.ndarray
-    nodata: np.ndarray  # bool: lidar hole, never priced
+__all__ = ["TileGrid", "load_site"]
 
 
 def load_site(geotiff, cell_m: float = 2.0) -> TileGrid:
