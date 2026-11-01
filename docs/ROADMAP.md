@@ -13,6 +13,7 @@ Where each piece lives is in [DECK_MAP.md](DECK_MAP.md). Tick a box in the PR th
 - [x] Data dictionary for the stock gait: fields, observation layout, reward terms (Jay)
 - [x] Playable viewer for the stock gait, `pace play` (Jay)
 - [x] Module contracts from slide 11 as stubs with first tests (Jay)
+- [x] Structure for growth: `pace.core`, registry, experiment configs + `pace run`, run folders, `--workers`, wheel, release workflow, Dockerfile (Jay)
 - [x] `sim.walk()` → `WalkRecord` for the stock trot on flat ground, and `pace walk-log` writing `walks.parquet` (Jay)
 - [ ] `sim.walk()` on terrain tiles and all 8 headings; SAC walkers (Jay)
 - [ ] Terrain tiles for 3–4 public sites: `terrain.load_site`, roughness, step height (Henry)

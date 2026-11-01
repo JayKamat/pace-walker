@@ -22,14 +22,17 @@ walk table (Parquet + DuckDB) → fall / energy / speed models → A* route plan
 
 The plan is the 81-slide **master deck** (not in this repo; Jay and Henry have it).
 [docs/DECK_MAP.md](docs/DECK_MAP.md) maps every deck section, slide and data slot to code here.
-[docs/ROADMAP.md](docs/ROADMAP.md) is the phase checklist. Start with those two.
+[docs/ROADMAP.md](docs/ROADMAP.md) is the phase checklist. Start with those two;
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code fits together.
 
 ## Where things are
 
 | Path | What |
 |---|---|
 | `src/pace/` | the package, one subpackage per pipeline stage (see README "Pipeline") |
-| `src/pace/sim/rollout.py` | `WalkRecord`: the walk table contract between Jay's sim and Henry's data/models |
+| `src/pace/core/` | shared types (`WalkRecord`, `TileGrid`, `Route`, ...) and interfaces; the contracts between stages |
+| `src/pace/registry.py` | name → factory registries for robots, walkers, terrains, planners |
+| `configs/experiments/` | experiment YAMLs for `pace run`; every run writes `runs/<timestamp>_<name>/` |
 | `configs/metrics.yaml` | one definition per metric (fall, energy, CoT, cost per job, split) |
 | `tests/test_contracts.py` | first test for each module contract, `xfail` until implemented |
 | `third_party/ARC_RL` | robot + envs, git submodule pinned at `abca8c8`. **Never edit it.** |
@@ -52,7 +55,9 @@ uv run pace doctor            # setup check, must end with "All good."
 uv run pytest                 # all tests; -m "not sim" skips MuJoCo tests
 uv run ruff check . && uv run ruff format --check .
 uv run pace gait-check [--video] [--log-steps]   # measure the stock trot
-uv run pace walk-log          # 45 flat-ground walks -> data/processed/walks.parquet
+uv run pace walk-log          # 45 flat-ground walks -> data/processed/walks/site=flat/
+uv run pace run configs/experiments/walk_log.yaml workers=4   # any experiment YAML
+uv run pace -v <command> --workers 4   # -v logs more; --workers runs in parallel
 uv run pace play              # drive the robot live (macOS re-launches under mjpython)
 uv add <pkg>                  # add a dependency; commit pyproject.toml AND uv.lock
 # ARC-RL's own SAC training (run from repo root; the DISPLAY/WANDB prefix is for macOS):
@@ -81,6 +86,11 @@ refactor, perf, chore. Details: [docs/COMMITS.md](docs/COMMITS.md).
 - Keep the stock ARC-RL Leaper and its CPG trot unchanged unless the humans decide otherwise.
   Load = extra torso mass (`pace.sim.leaper.make_env(payload_frac)`, body index 1).
 - Metrics come from `configs/metrics.yaml`; don't invent a second definition.
+- Follow [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): section packages talk through
+  `pace.core` types, never import each other sideways (`tests/unit/test_layering.py` checks).
+  New robots, walkers, terrains or planners go through `pace.registry`; new experiments
+  get a config dataclass, a runner and a YAML; every run writes a run folder via `pace.runs`.
+- Tests go in `tests/unit` (no MuJoCo), `tests/sim` (`@pytest.mark.sim`) or `tests/contracts`.
 
 **Results**
 - Every result is **simulation only**; say so on every figure and number.
