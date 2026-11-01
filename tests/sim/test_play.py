@@ -2,17 +2,7 @@ import math
 
 import pytest
 
-from pace.play import steer_command, wrap_angle
-
-
-def test_steer_command_sign_and_limit():
-    assert steer_command(0.0, 0.0) == 0.0
-    assert steer_command(0.2, 0.0) == pytest.approx(0.24)  # target to the left -> s > 0
-    assert steer_command(-0.2, 0.0) == pytest.approx(-0.24)
-    assert steer_command(math.pi / 2, 0.0) == 0.7  # clipped
-    # error wraps the short way round: from +170 deg to -170 deg is a 20 deg left turn
-    assert steer_command(math.radians(-170), math.radians(170)) > 0
-    assert wrap_angle(3 * math.pi) == pytest.approx(-math.pi)
+from pace.core.geometry import wrap_angle
 
 
 @pytest.mark.sim

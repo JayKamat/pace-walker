@@ -3,6 +3,7 @@ import importlib
 import pace
 
 SUBPACKAGES = [
+    "core",
     "terrain",
     "sim",
     "gait",

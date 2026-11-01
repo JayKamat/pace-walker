@@ -53,20 +53,26 @@ def test_rejects_what_is_not_built_yet():
         walk("flat", 0, 0.5, "cpg:medium", seed=0)
 
 
-def test_walk_log_cli_writes_parquet(tmp_path):
-    import pandas as pd
+def test_walk_log_cli_writes_partitioned_table(tmp_path, monkeypatch):
+    monkeypatch.setenv("PACE_RUNS", str(tmp_path / "runs"))
     from typer.testing import CliRunner
 
     from pace.cli import app
 
-    out = tmp_path / "walks.parquet"
+    out = tmp_path / "walks"
     res = CliRunner().invoke(
         app,
         ["walk-log", "--presets", "slow", "--loads", "0,0.2", "--seeds", "2", "--steps", "20",
          "--out", str(out)],
     )  # fmt: skip
     assert res.exit_code == 0, res.output
-    df = pd.read_parquet(out)
-    assert len(df) == 4 and df["walk_id"].is_unique
+    parts = list(out.glob("site=flat/part-*.parquet"))
+    assert len(parts) == 1
+    import duckdb
+
+    df = duckdb.sql(
+        f"SELECT * FROM read_parquet('{out}/*/*.parquet', hive_partitioning = true)"
+    ).df()
+    assert len(df) == 4 and df["walk_id"].is_unique and set(df["site"]) == {"flat"}
     assert {"walk_id", "terrain_class", "energy_J", "cot", "t_end_s"} <= set(df.columns)
     assert not math.isnan(df["speed_mps"].iloc[0])
