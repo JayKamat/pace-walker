@@ -43,3 +43,10 @@ def register_envs() -> None:
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
     importlib.import_module("src.envs")
+
+
+def cpg_controller_class(robot: str = "leaper"):
+    """ARC-RL's scripted CPG controller class for ``robot`` (only the Leaper is used today)."""
+    register_envs()
+    module = importlib.import_module(f"src.controllers.cpg_controller_{robot}")
+    return getattr(module, f"ScriptedCPGController{robot.capitalize()}")

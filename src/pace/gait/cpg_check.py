@@ -1,7 +1,8 @@
 """Gait check: how well does ARC-RL's hand-made trot (CPG controller) walk the Leaper?
 
 Runs every preset x payload x seed on flat ground, records one row per episode, and writes
-``results.csv`` and ``summary.md`` (optionally MP4s) to ``runs/gait_check_<timestamp>/``.
+``results.csv`` and ``summary.md`` (optionally MP4s and a per-step log) into a run folder
+made by ``pace.runs``.
 
 Energy and cost of transport (CoT) are in *relative* units. The Leaper model is not
 physically scaled (0.22 kg body, 150 N·m motors, heavy joint armature), so absolute
@@ -14,12 +15,14 @@ import csv
 import os
 import sys
 from dataclasses import asdict, dataclass
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
-from pace.paths import REPO_ROOT
+from pace.parallel import map_jobs
+from pace.registry import ROBOTS, WALKERS
+from pace.sim.episode import run_episode as run_episode_loop
+from pace.sim.steplog import StepLogger
 
 PRESETS = ("slow", "medium", "fast")
 PAYLOADS = (0.0, 0.2, 0.4)
@@ -55,15 +58,6 @@ def _use_gl_for_video() -> None:
     os.environ["MUJOCO_GL"] = "glfw" if sys.platform == "darwin" else "egl"
 
 
-def _controller_class():
-    from pace.sim.arcrl import register_envs
-
-    register_envs()
-    from src.controllers.cpg_controller_leaper import ScriptedCPGControllerLeaper
-
-    return ScriptedCPGControllerLeaper
-
-
 def _render_following_torso(env):
     """Render one frame with the camera centred on the torso.
 
@@ -77,92 +71,6 @@ def _render_following_torso(env):
     return env.render()
 
 
-FEET = ("fl_foot", "fr_foot", "rl_foot", "rr_foot")
-
-
-def _quat_to_rpy(q) -> tuple[float, float, float]:
-    """MuJoCo quaternion (w, x, y, z) -> roll, pitch, yaw in radians (ZYX convention)."""
-    w, x, y, z = (float(v) for v in q)
-    roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
-    pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1.0, 1.0))
-    yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
-    return float(roll), float(pitch), float(yaw)
-
-
-class _StepLogger:
-    """Builds one flat dict per control step: torso state, env info, actions, joints, contacts."""
-
-    def __init__(self, env, preset: str, payload_frac: float, seed: int):
-        import mujoco
-
-        self._mj = mujoco
-        self.u = env.unwrapped
-        m = self.u.model
-        self.meta = {"preset": preset, "payload_frac": payload_frac, "seed": seed}
-        # joint names in actuator order, e.g. "fl_hip"
-        self.joints = [
-            mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, int(m.actuator_trnid[i, 0]))
-            for i in range(m.nu)
-        ]
-        self.foot_ids = {
-            mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f): f.split("_")[0] for f in FEET
-        }
-        self._f6 = np.zeros(6)
-
-    def _contacts(self) -> dict:
-        m, d = self.u.model, self.u.data
-        force = dict.fromkeys(self.foot_ids.values(), 0.0)
-        other = 0
-        for i in range(d.ncon):
-            c = d.contact[i]
-            b1, b2 = int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])
-            if 0 not in (b1, b2):  # only robot-ground contacts
-                continue
-            body = b2 if b1 == 0 else b1
-            if body in self.foot_ids:
-                self._mj.mj_contactForce(m, d, i, self._f6)
-                force[self.foot_ids[body]] += abs(float(self._f6[0]))
-            else:
-                other += 1
-        row = {}
-        for leg, f in force.items():
-            row[f"{leg}_contact_force"] = f
-            row[f"{leg}_in_contact"] = f > 0.0
-        for fid, leg in self.foot_ids.items():
-            row[f"{leg}_foot_z"] = float(d.xpos[fid][2])
-        row["non_foot_ground_contacts"] = other
-        return row
-
-    def row(self, step: int, action, reward, terminated, info: dict) -> dict:
-        d = self.u.data
-        roll, pitch, yaw = _quat_to_rpy(d.qpos[3:7])
-        r = {"step": step, "t": step * float(self.u.dt), **self.meta}
-        r.update(
-            torso_x=float(d.qpos[0]),
-            torso_y=float(d.qpos[1]),
-            torso_z=float(d.qpos[2]),
-            roll=roll,
-            pitch=pitch,
-            yaw=yaw,
-            vel_x=float(d.qvel[0]),
-            vel_y=float(d.qvel[1]),
-            vel_z=float(d.qvel[2]),
-            ang_vel_x=float(d.qvel[3]),
-            ang_vel_y=float(d.qvel[4]),
-            ang_vel_z=float(d.qvel[5]),
-            reward=float(reward),
-            terminated=bool(terminated),
-        )
-        r.update({f"info_{k}": float(v) for k, v in info.items()})
-        for i, j in enumerate(self.joints):
-            r[f"action_{j}"] = float(action[i])
-            r[f"q_{j}"] = float(d.qpos[7 + i])
-            r[f"qd_{j}"] = float(d.qvel[6 + i])
-            r[f"force_{j}"] = float(d.actuator_force[i])
-        r.update(self._contacts())
-        return r
-
-
 def run_episode(
     preset: str,
     payload_frac: float,
@@ -170,15 +78,14 @@ def run_episode(
     steps: int = STEPS,
     frames: list | None = None,
     step_log: list | None = None,
+    robot: str = "leaper",
+    walker: str = "cpg",
 ) -> GaitRow:
-    """Walk one episode.
+    """Walk one episode with a registered robot and walker (``preset`` is the walker setting).
 
     If ``frames`` is a list, rendered RGB frames are appended to it. If ``step_log`` is a
     list, one dict per control step is appended to it (see docs/DATA_DICTIONARY.md).
     """
-    from pace.sim.leaper import make_env
-
-    ctrl_cls = _controller_class()
     kwargs = {}
     if frames is not None:
         kwargs = dict(
@@ -187,62 +94,75 @@ def run_episode(
             height=480,
             default_camera_config={"distance": 2.0, "elevation": -20.0, "azimuth": 120.0},
         )
-    env, info = make_env(payload_frac, **kwargs)
+    env, info = ROBOTS.get(robot)(payload_frac, **kwargs)
     try:
-        ctrl = ctrl_cls(env, preset=preset)
-        env.reset(seed=seed)
-        ctrl.reset()
-        u = env.unwrapped
-        data, dt = u.data, float(u.dt)
-        x0, y0 = float(data.qpos[0]), float(data.qpos[1])
-        logger = _StepLogger(env, preset, payload_frac, seed) if step_log is not None else None
-        energy, ret, fell, n = 0.0, 0.0, False, 0
-        for _ in range(steps):
-            if frames is not None:
+        w = WALKERS.get(walker)(env, preset)
+        before = after = None
+        if frames is not None:
+
+            def before():
                 frames.append(_render_following_torso(env))
-            action = ctrl.act()
-            _, reward, terminated, truncated, step_info = env.step(action)
-            ctrl.step_phase()
-            n += 1
-            if logger is not None:
-                step_log.append(logger.row(n, action, reward, terminated, step_info))
-            ret += float(reward)
-            energy += float(np.sum(np.abs(data.actuator_force * data.qvel[6:18]))) * dt
-            if terminated:
-                fell = True
-                break
-            if truncated:
-                break
-        dist = float(data.qpos[0]) - x0
-        mass = info.total_mass_kg + info.payload_kg
-        return GaitRow(
-            preset=preset,
-            payload_frac=payload_frac,
-            payload_kg=round(info.payload_kg, 4),
-            total_mass_kg=round(mass, 4),
-            seed=seed,
-            fell=fell,
-            steps=n,
-            distance_m=dist,
-            mean_speed_mps=dist / (n * dt),
-            lateral_drift_m=abs(float(data.qpos[1]) - y0),
-            energy_rel=energy,
-            cot_rel=energy / (mass * G * max(dist, 1e-6)),
-            episode_return=ret,
-        )
+
+        if step_log is not None:
+            logger = StepLogger(env, preset=preset, payload_frac=payload_frac, seed=seed)
+
+            def after(n, action, reward, terminated, info_):
+                step_log.append(logger.row(n, action, reward, terminated, info_))
+
+        res = run_episode_loop(env, w, seed, steps, before_step=before, after_step=after)
     finally:
         env.close()
+    dist = res.distance_m
+    mass = info.total_mass_kg + info.payload_kg
+    return GaitRow(
+        preset=preset,
+        payload_frac=payload_frac,
+        payload_kg=round(info.payload_kg, 4),
+        total_mass_kg=round(mass, 4),
+        seed=seed,
+        fell=res.fell,
+        steps=res.steps,
+        distance_m=dist,
+        mean_speed_mps=dist / res.t_end_s,
+        lateral_drift_m=abs(res.y_end - res.y0),
+        energy_rel=res.energy_cmd,
+        cot_rel=res.energy_cmd / (mass * G * max(dist, 1e-6)),
+        episode_return=res.episode_return,
+    )
+
+
+def _episode_job(job: tuple) -> tuple[GaitRow, list | None]:
+    """Module-level so worker processes can run it. Returns (row, step log or None)."""
+    preset, frac, seed, steps, log_steps, robot, walker = job
+    log = [] if log_steps else None
+    row = run_episode(preset, frac, seed, steps, step_log=log, robot=robot, walker=walker)
+    return row, log
 
 
 def run_grid(
-    presets=PRESETS, payloads=PAYLOADS, seeds=SEEDS, steps: int = STEPS, step_log=None
+    presets=PRESETS,
+    payloads=PAYLOADS,
+    seeds=SEEDS,
+    steps: int = STEPS,
+    step_log: list | None = None,
+    workers: int = 1,
+    robot: str = "leaper",
+    walker: str = "cpg",
 ) -> list[GaitRow]:
-    return [
-        run_episode(p, f, s, steps, step_log=step_log)
+    """Every preset x payload x seed, in that order, over ``workers`` processes. Results are
+    identical to a serial run; if ``step_log`` is a list, every episode's steps are appended."""
+    jobs = [
+        (p, float(f), int(s), steps, step_log is not None, robot, walker)
         for p in presets
         for f in payloads
         for s in seeds
     ]
+    rows = []
+    for row, log in map_jobs(_episode_job, jobs, workers):
+        rows.append(row)
+        if step_log is not None:
+            step_log.extend(log)
+    return rows
 
 
 def write_step_log(step_log: list[dict], out_dir: Path) -> Path:
@@ -313,7 +233,3 @@ def record_videos(
             imageio.mimsave(path, frames, fps=20)
             paths.append(path)
     return paths
-
-
-def new_run_dir() -> Path:
-    return REPO_ROOT / "runs" / f"gait_check_{datetime.now():%Y%m%d_%H%M%S}"

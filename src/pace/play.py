@@ -18,6 +18,8 @@ import time
 
 import numpy as np
 
+from pace.core.geometry import wrap_angle, yaw_of
+
 PRESET_ORDER = ("slow", "medium", "fast")
 PAYLOADS = (0.0, 0.2, 0.4)
 TURN_STEP_DEG = 30.0
@@ -58,25 +60,20 @@ double-click a body then Ctrl + right-drag to push it.
 Close the window to quit."""
 
 
-def wrap_angle(a: float) -> float:
-    return (a + math.pi) % (2 * math.pi) - math.pi
-
-
 def steer_command(target_yaw: float, yaw: float) -> float:
     """Steering knob s for a heading error; s > 0 turns left (counter-clockwise)."""
     return float(np.clip(STEER_GAIN * wrap_angle(target_yaw - yaw), -STEER_LIMIT, STEER_LIMIT))
 
 
 def torso_yaw(data) -> float:
-    w, x, y, z = (float(v) for v in data.qpos[3:7])
-    return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    return yaw_of(data.qpos[3:7])
 
 
 def steerable_controller_class():
     """ARC-RL's Leaper CPG plus a steering knob ``s`` (same trick as the Oct 7 prototype)."""
-    from pace.gait.cpg_check import _controller_class
+    from pace.sim.arcrl import cpg_controller_class
 
-    base = _controller_class()
+    base = cpg_controller_class("leaper")
 
     class SteerableLeaper(base):
         s = 0.0
