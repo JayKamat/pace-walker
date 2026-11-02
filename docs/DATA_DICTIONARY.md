@@ -9,7 +9,7 @@ Produce the per-step log with:
 uv run pace gait-check --presets medium,fast --payloads 0 --seeds 1 --log-steps
 ```
 
-This writes `runs/gait_check_<timestamp>/steps.parquet`: one row per 0.05 s control step per
+This writes `runs/<timestamp>_gait_check/steps.parquet`: one row per 0.05 s control step per
 episode. The observed min / mean / max below come from that exact command (medium + fast,
 payload 0, seed 0, 1000 steps each = 2000 rows) on 2026-10-29.
 

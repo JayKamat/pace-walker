@@ -1,10 +1,11 @@
 """One logged walk: run a walker on a tile with a load and record the outcome.
 
 Deck: slide 11 (module contract), slide 13 (walk table), slide 20 (what a walk records).
-Every walk the project runs goes through ``walk``, so ``WalkRecord`` is the shared contract
-with ``pace.data`` (Henry). Metric definitions live in ``configs/metrics.yaml``.
+Every walk the project runs goes through ``walk``, so ``WalkRecord`` (in ``pace.core``) is the
+shared contract with ``pace.data`` (Henry). Metric definitions live in ``configs/metrics.yaml``.
 
-Today ``walk`` supports the stock ARC-RL CPG trot on flat ground (tile "flat", heading 0).
+Today ``walk`` supports flat ground (tile "flat", heading 0) with any registered robot and
+walker (built-ins: robot "leaper", walker "cpg").
 TODO (Jay): terrain tiles and headings (needs ``pace.terrain`` heightfields), SAC walkers.
 """
 
@@ -12,41 +13,28 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import asdict
+from pathlib import Path
 
-import numpy as np
+from pace.core.types import WalkRecord
+from pace.parallel import map_jobs
+from pace.registry import ROBOTS, WALKERS
+from pace.sim.episode import run_episode
+
+__all__ = ["WalkRecord", "walk", "walk_grid", "write_walks", "make_walk_id"]
 
 G = 9.81
 FLAT = "flat"
 MAX_STEPS = 1000  # 50 s at 0.05 s per control step
 
 
-@dataclass
-class WalkRecord:
-    """One row of ``walks.parquet`` (deck slide 13)."""
-
-    walk_id: str  # unique: site, tile, seed, config hash
-    site: str
-    tile_id: str
-    terrain_class: int | None  # k-means class of the tile; None until terrain classes exist
-    heading_deg: float  # direction, 45° steps (0, 45, ..., 315)
-    load_frac: float  # extra mass ÷ body mass, 0–0.4
-    walker: str  # "cpg" or "sac"
-    gait: str  # walker settings as JSON (CPG preset/params, or SAC checkpoint)
-    seed: int
-    fell: bool  # torso height left [0.2, 1.0] m
-    t_end_s: float  # when the walk ended (fall or time limit)
-    distance_m: float  # forward progress
-    speed_mps: float  # distance_m / t_end_s
-    energy_J: float  # Σ_t Σ_k |τ·ω|·Δt  (relative units for the stock Leaper)
-    cot: float  # energy_J / (mass × 9.81 × distance_m)
-
-
 def _parse_walker(walker: str) -> tuple[str, str]:
     """``"cpg:medium"`` -> ("cpg", "medium"). A bare preset name means the CPG trot."""
     kind, _, setting = walker.partition(":") if ":" in walker else ("cpg", "", walker)
-    if kind != "cpg":
-        raise NotImplementedError(f"walker {kind!r}: only the stock CPG trot exists so far")
+    if kind not in WALKERS:
+        raise NotImplementedError(
+            f"walker {kind!r} is not registered (have: {', '.join(WALKERS.names())})"
+        )
     return kind, setting
 
 
@@ -57,12 +45,18 @@ def make_walk_id(site: str, tile_id: str, seed: int, config: dict) -> str:
 
 
 def walk(
-    tile, heading, load_frac: float, walker, seed: int, max_steps: int = MAX_STEPS
+    tile,
+    heading,
+    load_frac: float,
+    walker,
+    seed: int,
+    max_steps: int = MAX_STEPS,
+    robot: str = "leaper",
 ) -> WalkRecord:
     """Walk ``walker`` across ``tile`` at ``heading`` carrying ``load_frac`` (deck slide 11).
 
     ``tile`` is ``"flat"`` for now; ``heading`` is in degrees (only 0 on flat ground);
-    ``walker`` is ``"cpg:<preset>"`` with preset slow, medium or fast.
+    ``walker`` is ``"<kind>:<setting>"``, e.g. ``"cpg:medium"``; ``robot`` a registered robot.
     Formulas from deck slide 20: E = sum |tau * omega| * dt, CoT = E / (M g d), v = d / t_end.
     """
     if tile != FLAT:
@@ -71,62 +65,77 @@ def walk(
         raise NotImplementedError("on flat ground the stock trot only walks along +x (heading 0)")
     if not 0.0 <= load_frac <= 0.4:
         raise ValueError("load_frac must be within 0-0.4 (deck slide 19)")
-    kind, preset = _parse_walker(walker)
+    kind, setting = _parse_walker(walker)
 
-    from pace.gait.cpg_check import _controller_class
-    from pace.sim.leaper import make_env
-
-    env, info = make_env(load_frac)
+    env, info = ROBOTS.get(robot)(load_frac)
     try:
-        ctrl = _controller_class()(env, preset=preset)
-        env.reset(seed=seed)
-        ctrl.reset()
-        u = env.unwrapped
-        data, dt = u.data, float(u.dt)
-        x0 = float(data.qpos[0])
-        energy, fell, n = 0.0, False, 0
-        for _ in range(max_steps):
-            _, _, terminated, truncated, _ = env.step(ctrl.act())
-            ctrl.step_phase()
-            n += 1
-            # joint torque (gear x actuator force) times joint speed, over the control step
-            energy += float(np.sum(np.abs(data.qfrc_actuator[6:18] * data.qvel[6:18]))) * dt
-            if terminated:
-                fell = True
-                break
-            if truncated:
-                break
-        t_end = n * dt
-        dist = float(data.qpos[0]) - x0
-        mass = info.total_mass_kg + info.payload_kg
-        config = {"walker": kind, "preset": preset, "load_frac": load_frac, "heading": heading,
-                  "max_steps": max_steps}  # fmt: skip
-        return WalkRecord(
-            walk_id=make_walk_id(FLAT, FLAT, seed, config),
-            site=FLAT,
-            tile_id=FLAT,
-            terrain_class=None,
-            heading_deg=float(heading),
-            load_frac=float(load_frac),
-            walker=kind,
-            gait=json.dumps({"preset": preset}),
-            seed=int(seed),
-            fell=fell,
-            t_end_s=t_end,
-            distance_m=dist,
-            speed_mps=dist / t_end,
-            energy_J=energy,
-            cot=energy / (mass * G * dist) if dist > 0 else float("nan"),
-        )
+        w = WALKERS.get(kind)(env, setting)
+        res = run_episode(env, w, seed, max_steps)
     finally:
         env.close()
+    dist = res.distance_m
+    mass = info.total_mass_kg + info.payload_kg
+    config = {"walker": kind, "preset": setting, "load_frac": load_frac, "heading": heading,
+              "max_steps": max_steps}  # fmt: skip
+    if robot != "leaper":  # keep ids of existing Leaper walks unchanged
+        config["robot"] = robot
+    return WalkRecord(
+        walk_id=make_walk_id(FLAT, FLAT, seed, config),
+        site=FLAT,
+        tile_id=FLAT,
+        terrain_class=None,
+        heading_deg=float(heading),
+        load_frac=float(load_frac),
+        walker=kind,
+        gait=json.dumps(w.settings()),
+        seed=int(seed),
+        fell=res.fell,
+        t_end_s=res.t_end_s,
+        distance_m=dist,
+        speed_mps=dist / res.t_end_s,
+        energy_J=res.energy_J,
+        cot=res.energy_J / (mass * G * dist) if dist > 0 else float("nan"),
+    )
 
 
-def walk_grid(presets, loads, seeds, max_steps: int = MAX_STEPS) -> list[WalkRecord]:
-    """The gait-check grid as walk records: every preset x load x seed on flat ground."""
-    return [
-        walk(FLAT, 0, load, f"cpg:{p}", s, max_steps)
+def _walk_job(job: tuple) -> WalkRecord:
+    """Module-level so worker processes can run it."""
+    return walk(*job)
+
+
+def walk_grid(
+    presets,
+    loads,
+    seeds,
+    max_steps: int = MAX_STEPS,
+    workers: int = 1,
+    robot: str = "leaper",
+    walker: str = "cpg",
+) -> list[WalkRecord]:
+    """Every setting x load x seed on flat ground, in that order, over ``workers`` processes."""
+    jobs = [
+        (FLAT, 0, float(load), f"{walker}:{p}", int(s), max_steps, robot)
         for p in presets
         for load in loads
         for s in seeds
     ]
+    return map_jobs(_walk_job, jobs, workers)
+
+
+def write_walks(records: list[WalkRecord], root: Path, part: str) -> list[Path]:
+    """Append records to a site-partitioned walk table: ``root/site=<site>/part-<part>.parquet``.
+
+    Each run adds new part files and never rewrites old ones. Read everything back with DuckDB:
+    ``read_parquet('<root>/*/*.parquet', hive_partitioning = true)``.
+    """
+    import pandas as pd
+
+    df = pd.DataFrame([asdict(r) for r in records])
+    paths = []
+    for site, g in df.groupby("site", sort=False):
+        d = Path(root) / f"site={site}"
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / f"part-{part}.parquet"
+        g.drop(columns=["site"]).to_parquet(path, index=False)
+        paths.append(path)
+    return paths

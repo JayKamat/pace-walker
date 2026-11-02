@@ -41,6 +41,7 @@ cd pace-walker
 uv sync --all-extras        # Python 3.12 + every dependency, exact versions from uv.lock
 uv run pace doctor          # checks packages, ARC-RL and steps the robot once
 uv run pytest               # unit tests
+uv run pace run configs/experiments/walk_log.yaml workers=4   # any experiment
 ```
 
 ## Play it
@@ -76,16 +77,23 @@ To measure the gait instead of playing: `uv run pace gait-check --video --log-st
 ## Repo layout
 
 ```
-src/pace/        the package (one folder per pipeline stage)
-tests/           unit tests (pytest); `-m sim` marks tests that need MuJoCo
-configs/         sites, prices, metric definitions (metrics.yaml = semantic layer)
+src/pace/
+  core/          shared types (WalkRecord, TileGrid, Route, ...), interfaces, math helpers
+  terrain/ sim/ gait/ train/ data/ models/ planner/ cost/ safety/ eval/   one per deck section
+  cli/           `pace` commands (tools, gait, sim)
+  registry.py    name -> factory for robots, walkers, terrains, planners
+  config.py      YAML configs -> validated dataclasses; experiments.py runs them
+  runs.py        run folders with config + provenance; parallel.py for --workers
+tests/           unit/ (no MuJoCo), sim/ (`-m sim`), contracts/ (slide-11 stubs, xfail)
+configs/         metrics.yaml (semantic layer), sites, prices, experiments/*.yaml
 data/            local only, not in git (see data/README.md)
-runs/            local run outputs (CSV, Parquet, videos), not in git
+runs/            one folder per run: config.yaml, manifest.json, outputs; not in git
 reports/         progress report, final talk/report, figures for the deck's data slots
 third_party/     ARC-RL robot code, pinned git submodule (MIT)
 prototypes/      early experiments kept for reference
 notebooks/       exploration only
-docs/            setup, workflow, commit style, deck map, roadmap, data dictionary
+docs/            setup, architecture, workflow, commits, deck map, roadmap, status, data dictionary
+Dockerfile       headless Linux image for long runs (see docs/ARCHITECTURE.md)
 ```
 
 ## Credits

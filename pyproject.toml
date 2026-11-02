@@ -62,6 +62,13 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pace"]
 
+# Ship the repo's configs inside the wheel (found by pace.config.configs_dir when installed).
+[tool.hatch.build.targets.wheel.force-include]
+"configs" = "pace/_configs"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["data", "runs", "notebooks", "prototypes", "third_party", "reports/figures/*.png"]
+
 # CPU-only torch on Linux (CI) so installs stay small; Mac and Windows use normal PyPI wheels.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
@@ -87,6 +94,9 @@ extend-exclude = ["third_party", "prototypes", "notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Argument", "typer.Option"]
 
 [tool.coverage.run]
 source = ["pace"]

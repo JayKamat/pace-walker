@@ -1,0 +1,23 @@
+name: CI (macOS, manual)
+
+# Run by hand from the Actions tab ("Run workflow") to check the full suite on Apple Silicon.
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: Full test suite on macOS
+    runs-on: macos-14
+    env:
+      MUJOCO_GL: disable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-extras
+      - run: uv run ruff check .
+      - run: uv run pytest
+      - run: uv run pace doctor

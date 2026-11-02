@@ -15,7 +15,10 @@ gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 | Videos following the robot (`--video`) | 6 clips | ≈ 21 s |
 | Per-step log, 96 columns (`--log-steps`) | see [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | seconds |
 | Live viewer (`pace play`) | real time, keys work, auto-reset on fall | tested on macOS only |
-| Walk table (`pace walk-log` → `walks.parquet`) | 45 `WalkRecord` rows | ≈ 9 s |
+| Walk table (`pace walk-log` → `data/processed/walks/site=flat/`) | 45 `WalkRecord` rows | ≈ 9 s serial, 2.8 s with `--workers 4` |
+| Experiment YAMLs (`pace run`), run folders with config + git commit + versions | works | — |
+| Wheel + sdist (`uv build`), configs bundled; works installed outside the repo | works | seconds |
+| Docker image for headless Linux runs | written, **not built** (no Docker on the Mac) | — |
 | ARC-RL controller CLI (`--video`, `--out`) | works | ≈ 1.4 s |
 | ARC-RL `collect_dataset` (5 episodes) | works | ≈ 1.3 s |
 | Hugging Face expert dataset (`leaper_cpg.hdf5`, 1000 episodes) | downloads | ≈ 13 s |
@@ -82,3 +85,4 @@ env steps on the cloud CPU); SAC training rate not re-timed yet.
 - Re-time SAC training speed on our laptops (deck slide 15).
 - `.github/CODEOWNERS` once both GitHub handles are confirmed.
 - `pace play` on Windows / Linux: should run with plain Python (no `mjpython` needed) but is untested.
+- Build and try the Dockerfile on a machine with Docker; run the manual macOS CI job once.

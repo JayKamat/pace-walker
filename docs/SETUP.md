@@ -54,8 +54,8 @@ uv run pytest                 # all pass; contract tests show as "xfailed" (not 
 ```bash
 uv run pace play                       # drive the robot live (tested on macOS only): arrows steer and change speed,
                                        # 6 payload, 7 shove, 8 leg loss, 9 reset, Space pause
-uv run pace gait-check --video         # measure the stock trot -> runs/gait_check_<time>/
-uv run pace walk-log                   # 45 walks -> data/processed/walks.parquet
+uv run pace gait-check --video         # measure the stock trot -> runs/<time>_gait_check/
+uv run pace walk-log --workers 4       # 45 walks -> data/processed/walks/site=flat/
 ```
 
 On a Mac, `pace play` restarts itself under `mjpython` (MuJoCo's viewer needs it); that's normal.
@@ -78,7 +78,8 @@ Put personal preferences in `CLAUDE.local.md` (not committed).
 
 Which code is yours and what's next: [WORKFLOW.md](WORKFLOW.md), [DECK_MAP.md](DECK_MAP.md),
 [ROADMAP.md](ROADMAP.md). The walk table you'll read is `WalkRecord` in
-`src/pace/sim/rollout.py`; fields are explained in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
+`src/pace/core/types.py`; fields are explained in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
+How the code fits together (layers, registry, configs, runs): [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Everyday commands
 
@@ -86,6 +87,7 @@ Which code is yours and what's next: [WORKFLOW.md](WORKFLOW.md), [DECK_MAP.md](D
 git pull && uv sync --all-extras    # after pulling: picks up new packages from uv.lock
 uv run pytest -m "not sim"          # fast tests without MuJoCo
 uv run pace --help                  # every pipeline command
+uv run pace run configs/experiments/walk_log.yaml workers=4   # run an experiment YAML
 uv add <package>                    # new dependency; commit pyproject.toml AND uv.lock
 ```
 

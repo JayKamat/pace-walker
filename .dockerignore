@@ -1,0 +1,13 @@
+.git
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+data
+runs
+dist
+notebooks
+reports/figures/*.png
+.claude
+CLAUDE.local.md
+*.mp4
