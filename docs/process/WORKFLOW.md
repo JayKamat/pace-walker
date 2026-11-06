@@ -16,7 +16,7 @@
 | Evaluation | both | `src/pace/eval/` |
 | Repo, CI, setup, `pace play` | Jay | everything else |
 
-Which deck slides each area feeds: [DECK_MAP.md](DECK_MAP.md). What is next: [ROADMAP.md](ROADMAP.md).
+Which deck slides each area feeds: [DECK_MAP.md](../project/DECK_MAP.md). What is next: [ROADMAP.md](../project/ROADMAP.md).
 
 The owner writes the code; the other person reviews it, so both of us understand every part.
 

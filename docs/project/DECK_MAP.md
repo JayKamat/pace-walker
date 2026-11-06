@@ -13,7 +13,7 @@ in place (xfail), science not written · **planned** = nothing in the repo yet.
 |---|---|---|---|---|---|---|
 | START | 1–4 | `README.md` | — | — | Jay | done |
 | WHY | 5–9 | — (story, references) | — | — | both | — |
-| SYSTEM | 10–15 | `pace.core` (contracts, slide 11), `pace.registry`, `pace.config` + `configs/` (slide 13 semantic layer, experiments), `pace.runs` (slide 14 reproducible), `pace.parallel`, `tests/`, CI, [ARCHITECTURE.md](ARCHITECTURE.md) | `pace doctor`, `pace run`, `pytest` | — | Jay | done (contracts are stubs) |
+| SYSTEM | 10–15 | `pace.core` (contracts, slide 11), `pace.registry`, `pace.config` + `configs/` (slide 13 semantic layer, experiments), `pace.runs` (slide 14 reproducible), `pace.parallel`, `tests/`, CI, [ARCHITECTURE.md](../engineering/ARCHITECTURE.md) | `pace doctor`, `pace run`, `pytest` | — | Jay | done (contracts are stubs) |
 | BUILD: terrain | 16, 18 | `pace.terrain` (`site.load_site`, `features`, `lidar`) | `pace terrain fetch` (planned) | 39 (with LEARN) | Henry | stub |
 | BUILD: sim + logger | 16, 17, 19–22 | `pace.sim` (`leaper.make_env`, `episode.run_episode`, `rollout.walk` → `core.WalkRecord`) | `pace walk-log` → `data/processed/walks/site=<site>/` | 23 | Jay | done on flat ground (stock trot); terrain and SAC to come |
 | BUILD: stock gait evidence | 21, 22 | `pace.gait.cpg_check`, `pace.play` | `pace gait-check [--video] [--log-steps]`, `pace play` | 22 (re-run), 23 | Jay | done |
@@ -27,7 +27,7 @@ in place (xfail), science not written · **planned** = nothing in the repo yet.
 | TEST | 61–66 | `pace.eval` (`run.run`) | `pace eval run --site <held-out>` (planned) | 65, 66 | both | stub |
 | PLAN | 67–71 | [ROADMAP.md](ROADMAP.md), `reports/progress_report/` | — | 71 | both | in progress |
 | STUDY | 72–77 | — (glossary, questions, lecture map) | — | — | both | — |
-| APPENDIX | 78–81 | [DATA_DICTIONARY.md](DATA_DICTIONARY.md), `runs/` outputs | — | — | both | in progress |
+| APPENDIX | 78–81 | [DATA_DICTIONARY.md](../engineering/DATA_DICTIONARY.md), `runs/` outputs | — | — | both | in progress |
 
 ## The 13 data slots
 
@@ -78,4 +78,4 @@ matches, with these differences worth fixing in the deck:
 Also new and worth a line on slide 22 or 26: the reward's clock (1.2 Hz) and target speed
 (0.6 m/s) match the *medium* preset, so medium scores 18 % more reward than fast while fast
 walks 18 % further; and the front feet touch the ground only ≈ 11 % of the time
-(see [DATA_DICTIONARY.md](DATA_DICTIONARY.md)).
+(see [DATA_DICTIONARY.md](../engineering/DATA_DICTIONARY.md)).

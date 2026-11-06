@@ -21,9 +21,9 @@ walk table (Parquet + DuckDB) → fall / energy / speed models → A* route plan
 (tile, 8 headings) → cost per job → held-out site evaluation.
 
 The plan is the 81-slide **master deck** (not in this repo; Jay and Henry have it).
-[docs/DECK_MAP.md](docs/DECK_MAP.md) maps every deck section, slide and data slot to code here.
-[docs/ROADMAP.md](docs/ROADMAP.md) is the phase checklist. Start with those two;
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code fits together.
+[docs/project/DECK_MAP.md](docs/project/DECK_MAP.md) maps every deck section, slide and data slot to code here.
+[docs/project/ROADMAP.md](docs/project/ROADMAP.md) is the phase checklist. Start with those two;
+[docs/engineering/ARCHITECTURE.md](docs/engineering/ARCHITECTURE.md) explains how the code fits together.
 
 ## Where things are
 
@@ -37,9 +37,10 @@ The plan is the 81-slide **master deck** (not in this repo; Jay and Henry have i
 | `tests/test_contracts.py` | first test for each module contract, `xfail` until implemented |
 | `third_party/ARC_RL` | robot + envs, git submodule pinned at `abca8c8`. **Never edit it.** |
 | `prototypes/` | Oct 7 / Oct 19 experiments. Reference only, never edit, not linted |
-| `docs/DATA_DICTIONARY.md` | every logged field of the stock gait, observation layout, reward terms |
+| `docs/engineering/DATA_DICTIONARY.md` | every logged field of the stock gait, observation layout, reward terms |
 | `reports/` | progress report, final talk/report, `figures/slotNN_<name>.png` for deck data slots |
 | `data/`, `runs/` | local outputs, gitignored; share big files via the team Drive |
+| `docs/` | `ai/`, `project/`, `engineering/`, `process/`; index in [docs/README.md](docs/README.md) |
 
 ## Owners
 
@@ -76,7 +77,7 @@ DISPLAY=:0 WANDB_MODE=disabled MUJOCO_GL=disable PYTHONPATH=third_party/ARC_RL \
 
 **Commit messages:** `type : Short imperative summary` (space before the colon). Types:
 feat, fix, hack (temporary workaround), docs, test, build (deps, pyproject, uv.lock), ci,
-refactor, perf, chore. Details: [docs/COMMITS.md](docs/COMMITS.md).
+refactor, perf, chore. Details: [docs/process/COMMITS.md](docs/process/COMMITS.md).
 
 **Code**
 - Python 3.12, `uv` only (no pip, no conda). Ruff line length 100. Tests for every function;
@@ -86,7 +87,7 @@ refactor, perf, chore. Details: [docs/COMMITS.md](docs/COMMITS.md).
 - Keep the stock ARC-RL Leaper and its CPG trot unchanged unless the humans decide otherwise.
   Load = extra torso mass (`pace.sim.leaper.make_env(payload_frac)`, body index 1).
 - Metrics come from `configs/metrics.yaml`; don't invent a second definition.
-- Follow [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): section packages talk through
+- Follow [docs/engineering/ARCHITECTURE.md](docs/engineering/ARCHITECTURE.md): section packages talk through
   `pace.core` types, never import each other sideways (`tests/unit/test_layering.py` checks).
   New robots, walkers, terrains or planners go through `pace.registry`; new experiments
   get a config dataclass, a runner and a YAML; every run writes a run folder via `pace.runs`.
@@ -114,7 +115,13 @@ refactor, perf, chore. Details: [docs/COMMITS.md](docs/COMMITS.md).
 the live viewer needs `mjpython` (`pace play` handles it); ARC-RL's own `main.py` needs
 `DISPLAY=:0 WANDB_MODE=disabled` on a Mac.
 
+## Tracking and token use
+
+Work is tracked as numbered GitHub issues (`Sprint.Task.Step`, e.g. `1.5.2`) on the project
+board: [docs/ai/TRACKING.md](docs/ai/TRACKING.md). Keep sessions lean and in sync:
+[docs/ai/TOKEN_RULES.md](docs/ai/TOKEN_RULES.md).
+
 ## Current state
 
-See [docs/STATUS.md](docs/STATUS.md) (what works, measured numbers, open items) and
-[docs/ROADMAP.md](docs/ROADMAP.md) (what's next).
+See [docs/project/STATUS.md](docs/project/STATUS.md) (what works, measured numbers, open items) and
+[docs/project/ROADMAP.md](docs/project/ROADMAP.md) (what's next).

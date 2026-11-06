@@ -9,7 +9,7 @@ fall:
 energy:
   definition: sum over steps and the 12 joints of |torque * joint_speed| * dt
   formula: sum(abs(qfrc_actuator[6:18] * qvel[6:18])) * control_dt  # torque = gear (150) x actuator_force
-  units: J  # relative units for the stock Leaper (0.22 kg body, see docs/DATA_DICTIONARY.md)
+  units: J  # relative units for the stock Leaper (0.22 kg body, see docs/engineering/DATA_DICTIONARY.md)
   control_dt_s: 0.05
 
 cot:

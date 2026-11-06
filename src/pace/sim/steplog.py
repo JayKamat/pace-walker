@@ -1,6 +1,6 @@
 """Per-control-step logger: torso state, env info, actions, joints, foot contacts.
 
-Fields are explained in docs/DATA_DICTIONARY.md.
+Fields are explained in docs/engineering/DATA_DICTIONARY.md.
 """
 
 from __future__ import annotations

@@ -84,7 +84,7 @@ def run_episode(
     """Walk one episode with a registered robot and walker (``preset`` is the walker setting).
 
     If ``frames`` is a list, rendered RGB frames are appended to it. If ``step_log`` is a
-    list, one dict per control step is appended to it (see docs/DATA_DICTIONARY.md).
+    list, one dict per control step is appended to it (see docs/engineering/DATA_DICTIONARY.md).
     """
     kwargs = {}
     if frames is not None:

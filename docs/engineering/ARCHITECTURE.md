@@ -2,7 +2,7 @@
 
 How the code is organised so each stage can be built, tested and swapped on its own, and so
 runs scale from a laptop to a cloud machine. The science plan is the master deck
-([DECK_MAP.md](DECK_MAP.md)); this page is the engineering side.
+([DECK_MAP.md](../project/DECK_MAP.md)); this page is the engineering side.
 
 ## Layers and the dependency rule
 
