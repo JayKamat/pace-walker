@@ -9,7 +9,7 @@ import math
 import numpy as np
 import pytest
 
-todo = pytest.mark.xfail(raises=NotImplementedError, reason="stub: see docs/ROADMAP.md")
+todo = pytest.mark.xfail(raises=NotImplementedError, reason="stub: see docs/project/ROADMAP.md")
 
 
 @todo

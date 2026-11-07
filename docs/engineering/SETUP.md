@@ -73,11 +73,11 @@ Put personal preferences in `CLAUDE.local.md` (not committed).
 
 1. `git switch dev && git pull`, then `git switch -c henry/<task>`.
 2. Code + tests. Before committing: `uv run pytest`, `uv run ruff check .`, `uv run ruff format .`.
-3. Commit with `type : Summary` (see [COMMITS.md](COMMITS.md)), push your branch.
+3. Commit with `type : Summary` (see [COMMITS.md](../process/COMMITS.md)), push your branch.
 4. Open a PR into `dev`; the other person reviews; squash-merge when CI is green.
 
-Which code is yours and what's next: [WORKFLOW.md](WORKFLOW.md), [DECK_MAP.md](DECK_MAP.md),
-[ROADMAP.md](ROADMAP.md). The walk table you'll read is `WalkRecord` in
+Which code is yours and what's next: [WORKFLOW.md](../process/WORKFLOW.md), [DECK_MAP.md](../project/DECK_MAP.md),
+[ROADMAP.md](../project/ROADMAP.md). The walk table you'll read is `WalkRecord` in
 `src/pace/core/types.py`; fields are explained in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 How the code fits together (layers, registry, configs, runs): [ARCHITECTURE.md](ARCHITECTURE.md).
 

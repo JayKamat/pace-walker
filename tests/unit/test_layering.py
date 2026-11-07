@@ -1,5 +1,7 @@
-"""Enforce the dependency rule in docs/ARCHITECTURE.md: section packages depend only on the
-shared core (and the simulator for walk runners), never on each other sideways or backwards.
+"""Enforce the dependency rule in docs/engineering/ARCHITECTURE.md.
+
+Section packages depend only on the shared core (and the simulator for walk runners), never on
+each other sideways or backwards.
 """
 
 import ast
@@ -58,7 +60,7 @@ def test_section_packages_only_import_what_they_may():
             continue  # app layer: cli, experiments, play, doctor, registry, __init__, __main__
         for dep in _pace_imports(path) - {owner} - ALLOWED[owner]:
             bad.append(f"{path.relative_to(SRC)} imports pace.{dep}")
-    assert not bad, "dependency rule broken (docs/ARCHITECTURE.md):\n" + "\n".join(bad)
+    assert not bad, "dependency rule broken (docs/engineering/ARCHITECTURE.md):\n" + "\n".join(bad)
 
 
 def test_every_section_has_a_rule():

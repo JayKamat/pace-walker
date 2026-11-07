@@ -7,8 +7,8 @@ Master deck slides it uses: **69, 10, 23, 21, 22, 30, 38, 68, 71**.
 
 | Slide | Content | Source in this repo |
 |---|---|---|
-| 69 | Progress log: done, with evidence | [docs/ROADMAP.md](../../docs/ROADMAP.md) |
-| 10 | From terrain to decisions | [docs/DECK_MAP.md](../../docs/DECK_MAP.md) |
+| 69 | Progress log: done, with evidence | [docs/project/ROADMAP.md](../../docs/project/ROADMAP.md) |
+| 10 | From terrain to decisions | [docs/project/DECK_MAP.md](../../docs/project/DECK_MAP.md) |
 | 23 | Dataset summary (data slot) | `figures/slot23_*.png` |
 | 21 | Pilot: where the default gait fails | `prototypes/arc_stress_lab/` |
 | 22 | Load sweep | `pace gait-check` |

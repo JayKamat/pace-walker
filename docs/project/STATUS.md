@@ -13,7 +13,7 @@ gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 | Setup: `uv sync --all-extras`, `pace doctor` | All good | < 1 min after downloads |
 | Stock trot, 3 presets × 0/20/40 % load × 5 seeds (`pace gait-check`) | 45 runs, 0 falls | ≈ 9 s |
 | Videos following the robot (`--video`) | 6 clips | ≈ 21 s |
-| Per-step log, 96 columns (`--log-steps`) | see [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | seconds |
+| Per-step log, 96 columns (`--log-steps`) | see [DATA_DICTIONARY.md](../engineering/DATA_DICTIONARY.md) | seconds |
 | Live viewer (`pace play`) | real time, keys work, auto-reset on fall | tested on macOS only |
 | Walk table (`pace walk-log` → `data/processed/walks/site=flat/`) | 45 `WalkRecord` rows | ≈ 9 s serial, 2.8 s with `--workers 4` |
 | Experiment YAMLs (`pace run`), run folders with config + git commit + versions | works | — |

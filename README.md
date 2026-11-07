@@ -8,7 +8,7 @@ Jagannath Kamat and Henry Mitrano.
 ## Pipeline
 
 One package per stage, in the order of the master deck's sections
-(full map: [docs/DECK_MAP.md](docs/DECK_MAP.md); plan: [docs/ROADMAP.md](docs/ROADMAP.md)).
+(full map: [docs/project/DECK_MAP.md](docs/project/DECK_MAP.md); plan: [docs/project/ROADMAP.md](docs/project/ROADMAP.md)).
 
 ```
 BUILD             ADAPT            LEARN             OPTIMIZE   COST     SAFETY     TEST
@@ -33,7 +33,7 @@ lidar,    Leaper   baseline; SAC   DuckDB,  energy /  (tile,     job,     load c
 
 ## Quick start
 
-Needs [uv](https://docs.astral.sh/uv/) and git. Full guide: [docs/SETUP.md](docs/SETUP.md).
+Needs [uv](https://docs.astral.sh/uv/) and git. Full guide: [docs/engineering/SETUP.md](docs/engineering/SETUP.md).
 
 ```bash
 git clone --recurse-submodules <repo-url>
@@ -72,7 +72,7 @@ shows trot, payload, speed, heading, distance, falls and leg loss. Tab hides the
 side panels. Letter keys toggle the viewer's visual flags, so the game avoids them.
 
 To measure the gait instead of playing: `uv run pace gait-check --video --log-steps`
-(fields explained in [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md)).
+(fields explained in [docs/engineering/DATA_DICTIONARY.md](docs/engineering/DATA_DICTIONARY.md)).
 
 ## Repo layout
 
@@ -92,8 +92,8 @@ reports/         progress report, final talk/report, figures for the deck's data
 third_party/     ARC-RL robot code, pinned git submodule (MIT)
 prototypes/      early experiments kept for reference
 notebooks/       exploration only
-docs/            setup, architecture, workflow, commits, deck map, roadmap, status, data dictionary
-Dockerfile       headless Linux image for long runs (see docs/ARCHITECTURE.md)
+docs/            ai/ (tracking, token rules), project/, engineering/, process/; index in docs/README.md
+Dockerfile       headless Linux image for long runs (see docs/engineering/ARCHITECTURE.md)
 ```
 
 ## Credits
