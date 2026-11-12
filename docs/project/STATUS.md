@@ -164,6 +164,8 @@ env steps on the cloud CPU); SAC training rate not re-timed yet.
 - Henry's modules: terrain tiles (`load_site`), walk table storage, models, planner, cost.
 - SAC walkers; CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock
   trot fails).
+- Make the Quincy job A numbers reproducible from the repo: a `pace run` experiment (config,
+  runner, YAML) for the route batch; today they come from local scripts in `data/interim/quincy/`.
 - Replace the stand-in Quincy read and route planner in `pace.play` with `lidar.read_window`,
   `site.load_site` and `pace.planner` once they land.
 - Walk real lidar tiles: `load_site` has to hand `pace.sim` a height grid

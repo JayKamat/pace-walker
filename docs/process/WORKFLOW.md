@@ -28,18 +28,25 @@ that both of us approve.
 1. **Walk record** (`pace.core.WalkRecord`, deck slide 13): Jay's simulator writes these; Henry's storage
    and models read them. Until real walks exist, Henry can build on fake rows with the same fields.
 2. **Terrain tile** (heightfield + features from `pace.terrain`): Henry produces them; Jay's
-   simulator walks on them. Until real tiles exist, Jay uses flat and procedural ground.
+   simulator walks on them as `pace.sim.heightfield.HeightTile`. Until `load_site` exists,
+   `pace play` reads the Quincy tile directly (a `hack:` stand-in, listed in the newest
+   handoff in [docs/ai/handoffs/](../ai/handoffs/)).
+
+A third seam is new: a **route** is a list of `(x, y)` world points in meters. Henry's planner
+produces it; `pace play --job` follows it. Until `pace.planner` exists,
+`pace.play.grid_routes` stands in for it.
 
 ## Branches and pull requests
 
 ```
 jay/<task>  ──PR, 1 review──┐
-                            ├──►  dev  ──(frozen for now)──►  main
+                            ├──►  dev  ──(milestones only, both approve)──►  main
 henry/<task> ──PR, 1 review─┘
 ```
 
-- **`main`** is the safe, known-good copy. It is locked: no pushes and no merges for now.
-  We will open it later (a `dev` → `main` PR) once we agree `dev` is stable.
+- **`main`** is the safe, known-good copy. No pushes. It moves only at milestones (progress
+  report, final): one `dev` → `main` PR that both of us approve, after that milestone's PRs
+  are in `dev` and CI is green.
 - **`dev`** is where reviewed work lands. Nobody pushes to it directly. Every change arrives
   through a pull request with at least 1 approving review and green CI.
 - **Your own branches**: one per task, prefixed with your name: `jay/payload-mass`,

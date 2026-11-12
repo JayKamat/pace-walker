@@ -1,8 +1,10 @@
 # AGENTS.md: shared context for AI assistants
 
-Read this first. Jay and Henry each work with an AI assistant (Claude Code, Codex, Copilot,
-Cursor, ...); this file keeps them in sync. `CLAUDE.md` imports it. Change it only in a PR
-both of us approve.
+Read this first. Jay and Henry each work with an AI assistant (today: Jay with Claude Code,
+Henry with a GPT-based agent; Codex, Copilot or Cursor work the same way). This file is the one
+set of rules every assistant follows, whatever the tool. `CLAUDE.md` imports it; other tools
+read it directly. Tool-specific notes go in that tool's own file (`CLAUDE.md`, ...), never new
+rules. Change this file only in a PR both of us approve.
 
 ## The project
 
@@ -25,6 +27,38 @@ The plan is the 81-slide **master deck** (not in this repo; Jay and Henry have i
 [docs/project/ROADMAP.md](docs/project/ROADMAP.md) is the phase checklist. Start with those two;
 [docs/engineering/ARCHITECTURE.md](docs/engineering/ARCHITECTURE.md) explains how the code fits together.
 
+## Keeping two assistants in sync
+
+Both assistants work on the same repo from different machines and never see each other's chat.
+Everything one needs from the other has to be in git.
+
+**Where the truth is, in reading order**
+
+1. `AGENTS.md` (this file): rules.
+2. [docs/project/STATUS.md](docs/project/STATUS.md): what works, measured numbers, open items.
+3. The newest file in [docs/ai/handoffs/](docs/ai/handoffs/): what changed since the last
+   sync, open PRs, stand-ins to replace, next steps for each person.
+4. The task's GitHub issue ([docs/ai/TRACKING.md](docs/ai/TRACKING.md)).
+
+**Starting a session:** `git fetch origin`, then read `git log --oneline origin/dev -15`, the
+newest handoff and `gh pr list` before writing code. If the other person has an open PR that
+touches your files, tell your human before editing them.
+
+**Ending a block of work the other person depends on:** update STATUS.md in the same PR, and
+add a handoff `docs/ai/handoffs/YYYY-MM-DD_<from>_to_<to>.md` (format in that folder's README).
+Keep it short: what landed (PR numbers), numbers with their status label, how to run it, what
+is a stand-in, and the next step for each person.
+
+**The seams between the two halves** (change only in a PR both approve):
+`pace.core.WalkRecord` (sim → walk table); `pace.sim.heightfield.HeightTile` (terrain → sim:
+`z[row, col]` in meters, row 0 = south, x east, y north); a route as a list of `(x, y)` world
+points in meters (planner → `pace play` route following).
+
+**Stand-ins:** when one person needs the other's unfinished module, they may add a small
+stand-in in their own area, marked `hack:` with the module it waits for. The owner later
+implements the real module and switches the call site; nobody extends a stand-in. The current
+stand-ins are listed in the newest handoff.
+
 ## Where things are
 
 | Path | What |
@@ -41,6 +75,8 @@ The plan is the 81-slide **master deck** (not in this repo; Jay and Henry have i
 | `reports/` | progress report, final talk/report, `figures/slotNN_<name>.png` for deck data slots |
 | `data/`, `runs/` | local outputs, gitignored; share big files via the team Drive |
 | `docs/` | `ai/`, `project/`, `engineering/`, `process/`; index in [docs/README.md](docs/README.md) |
+| `docs/ai/handoffs/` | dated Jay ↔ Henry handoffs; the newest is the current sync point |
+| `data/interim/<site>/` | local outputs of site studies (videos, batches, scripts) with a README index; gitignored, shared via the team Drive |
 
 ## Owners
 
@@ -62,6 +98,9 @@ uv run pace report load       # reports/figures/slide22_load_effect.png from the
 uv run pace run configs/experiments/walk_log.yaml workers=4   # any experiment YAML
 uv run pace -v <command> --workers 4   # -v logs more; --workers runs in parallel
 uv run pace play              # drive the robot live (macOS re-launches under mjpython)
+uv run pace play --robot leaper_phys --terrain quincy   # a real lidar patch
+uv run pace play --robot leaper_phys --job A --route least_cost --terrain-gait
+                              # follow a planned route (also --route shortest, --balance)
 uv add <pkg>                  # add a dependency; commit pyproject.toml AND uv.lock
 # ARC-RL's own SAC training (run from repo root; the DISPLAY/WANDB prefix is for macOS):
 DISPLAY=:0 WANDB_MODE=disabled MUJOCO_GL=disable PYTHONPATH=third_party/ARC_RL \
@@ -126,5 +165,6 @@ board: [docs/ai/TRACKING.md](docs/ai/TRACKING.md). Keep sessions lean and in syn
 
 ## Current state
 
-See [docs/project/STATUS.md](docs/project/STATUS.md) (what works, measured numbers, open items) and
-[docs/project/ROADMAP.md](docs/project/ROADMAP.md) (what's next).
+See [docs/project/STATUS.md](docs/project/STATUS.md) (what works, measured numbers, open items),
+[docs/project/ROADMAP.md](docs/project/ROADMAP.md) (what's next) and the newest handoff in
+[docs/ai/handoffs/](docs/ai/handoffs/) (the latest sync between Jay and Henry).
