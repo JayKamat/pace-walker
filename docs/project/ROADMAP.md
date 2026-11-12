@@ -15,13 +15,17 @@ Where each piece lives is in [DECK_MAP.md](DECK_MAP.md). Tick a box in the PR th
 - [x] Module contracts from slide 11 as stubs with first tests (Jay)
 - [x] Structure for growth: `pace.core`, registry, experiment configs + `pace run`, run folders, `--workers`, wheel, release workflow, Dockerfile (Jay)
 - [x] `sim.walk()` → `WalkRecord` for the stock trot on flat ground, and `pace walk-log` writing `walks.parquet` (Jay)
-- [ ] `sim.walk()` on terrain tiles and all 8 headings; SAC walkers (Jay)
+- [x] Physically scaled robot `leaper_phys` so a load changes speed, energy and falls (Jay)
+- [x] `sim.walk()` on height tiles at all 8 headings, `pace walk-terrain` (Jay)
+- [ ] SAC walkers (Jay)
 - [ ] Terrain tiles for 3–4 public sites: `terrain.load_site`, roughness, step height (Henry)
-- [ ] Heightfield terrain under the Leaper, scaled to leg length (Jay + Henry)
+- [x] Heightfield terrain under the Leaper, 5 cm cells against a 0.45 m leg (Jay)
+- [ ] Real lidar tiles handed to the simulator as height grids (Jay + Henry)
 - [ ] CMA-ES-tuned trot as the baseline walker, `pace.gait.search` (Jay)
 - [ ] Base SAC walker, 3 seeds × 1M steps (Jay, `pace.train`)
 - [ ] Load fine-tune with the 90 % stop rule (Jay, `pace.train.finetune`)
-- [ ] 1,000 logged walks → slot 23 dataset summary (Jay + Henry)
+- [x] 1,000+ walks logged from one command (1,440 on made-up tiles, `terrain_walks.yaml`) (Jay)
+- [ ] Slot 23 dataset summary, with real-site walks (Jay + Henry)
 
 ## 2. Learn: predict fall chance, energy and speed for any tile, heading, load and walker
 

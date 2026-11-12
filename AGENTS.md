@@ -57,6 +57,8 @@ uv run pytest                 # all tests; -m "not sim" skips MuJoCo tests
 uv run ruff check . && uv run ruff format --check .
 uv run pace gait-check [--video] [--log-steps]   # measure the stock trot
 uv run pace walk-log          # 45 flat-ground walks -> data/processed/walks/site=flat/
+uv run pace walk-terrain --workers 4   # 1,440 walks on made-up height tiles -> site=synth/
+uv run pace report load       # reports/figures/slide22_load_effect.png from the walk table
 uv run pace run configs/experiments/walk_log.yaml workers=4   # any experiment YAML
 uv run pace -v <command> --workers 4   # -v logs more; --workers runs in parallel
 uv run pace play              # drive the robot live (macOS re-launches under mjpython)
@@ -97,6 +99,7 @@ refactor, perf, chore. Details: [docs/process/COMMITS.md](docs/process/COMMITS.m
 - Every result is **simulation only**; say so on every figure and number.
 - The stock Leaper weighs 0.22 kg with 150 N·m motors and heavy joints: payload barely
   changes it, and absolute energy / CoT are meaningless. Report ratios and comparisons only.
+  For payload questions use robot `leaper_phys` (15 kg, 80 N·m motors, boxed payload).
 - Never put a future result in docs or the deck. Unproduced results are data slots.
 - Label status like the deck: VERIFIED (our run), PRELIMINARY, PROPOSED, ILLUSTRATIVE,
   ESTIMATE, TOY EXAMPLE.

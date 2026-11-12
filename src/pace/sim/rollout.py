@@ -4,9 +4,10 @@ Deck: slide 11 (module contract), slide 13 (walk table), slide 20 (what a walk r
 Every walk the project runs goes through ``walk``, so ``WalkRecord`` (in ``pace.core``) is the
 shared contract with ``pace.data`` (Henry). Metric definitions live in ``configs/metrics.yaml``.
 
-Today ``walk`` supports flat ground (tile "flat", heading 0) with any registered robot and
-walker (built-ins: robot "leaper", walker "cpg").
-TODO (Jay): terrain tiles and headings (needs ``pace.terrain`` heightfields), SAC walkers.
+``walk`` runs on the flat floor (tile "flat", heading 0) or on a ``HeightTile`` at any of the
+8 headings, with any registered robot and walker (built-ins: robots "leaper" and
+"leaper_phys", walker "cpg").
+TODO (Jay): SAC walkers. TODO (Henry + Jay): tiles by site name once ``load_site`` exists.
 """
 
 from __future__ import annotations
@@ -20,8 +21,9 @@ from pace.core.types import WalkRecord
 from pace.parallel import map_jobs
 from pace.registry import ROBOTS, WALKERS
 from pace.sim.episode import run_episode
+from pace.sim.heightfield import HEADINGS_DEG, HeightTile, oriented, synth_tile
 
-__all__ = ["WalkRecord", "walk", "walk_grid", "write_walks", "make_walk_id"]
+__all__ = ["WalkRecord", "walk", "walk_grid", "walk_terrain_grid", "write_walks", "make_walk_id"]
 
 G = 9.81
 FLAT = "flat"
@@ -55,22 +57,37 @@ def walk(
 ) -> WalkRecord:
     """Walk ``walker`` across ``tile`` at ``heading`` carrying ``load_frac`` (deck slide 11).
 
-    ``tile`` is ``"flat"`` for now; ``heading`` is in degrees (only 0 on flat ground);
+    ``tile`` is ``"flat"`` (the model's own floor, heading 0 only) or a ``HeightTile``;
+    ``heading`` is in degrees, one of the 8 compass steps on a tile (0 = tile +x, 90 = +y);
     ``walker`` is ``"<kind>:<setting>"``, e.g. ``"cpg:medium"``; ``robot`` a registered robot.
+    A tile walk ends at a fall, at ``max_steps``, or when the robot reaches the far side.
     Formulas from deck slide 20: E = sum |tau * omega| * dt, CoT = E / (M g d), v = d / t_end.
     """
-    if tile != FLAT:
-        raise NotImplementedError("terrain tiles come with pace.terrain heightfields")
-    if heading != 0:
-        raise NotImplementedError("on flat ground the stock trot only walks along +x (heading 0)")
+    terrain = None
+    if isinstance(tile, HeightTile):
+        if heading not in HEADINGS_DEG:
+            raise ValueError(f"heading must be one of {HEADINGS_DEG}")
+        terrain = oriented(tile, heading)
+        site, tile_id = tile.site, tile.tile_id
+    elif tile == FLAT:
+        if heading != 0:
+            raise NotImplementedError("on the flat floor the trot only walks along +x (0)")
+        site = tile_id = FLAT
+    else:
+        raise NotImplementedError(
+            "named site tiles come with pace.terrain.load_site; pass a HeightTile or 'flat'"
+        )
     if not 0.0 <= load_frac <= 0.4:
         raise ValueError("load_frac must be within 0-0.4 (deck slide 19)")
     kind, setting = _parse_walker(walker)
 
-    env, info = ROBOTS.get(robot)(load_frac)
+    make = ROBOTS.get(robot)
+    env, info = make(load_frac, terrain=terrain) if terrain is not None else make(load_frac)
     try:
         w = WALKERS.get(kind)(env, setting)
-        res = run_episode(env, w, seed, max_steps)
+        res = run_episode(
+            env, w, seed, max_steps, max_distance_m=getattr(info, "runway_m", float("inf"))
+        )
     finally:
         env.close()
     dist = res.distance_m
@@ -80,9 +97,9 @@ def walk(
     if robot != "leaper":  # keep ids of existing Leaper walks unchanged
         config["robot"] = robot
     return WalkRecord(
-        walk_id=make_walk_id(FLAT, FLAT, seed, config),
-        site=FLAT,
-        tile_id=FLAT,
+        walk_id=make_walk_id(site, tile_id, seed, config),
+        site=site,
+        tile_id=tile_id,
         terrain_class=None,
         heading_deg=float(heading),
         load_frac=float(load_frac),
@@ -120,6 +137,41 @@ def walk_grid(
         for s in seeds
     ]
     return map_jobs(_walk_job, jobs, workers)
+
+
+def _terrain_job(job: tuple) -> WalkRecord:
+    """Builds the tile inside the worker, so only a few numbers cross the process boundary."""
+    slope, rough, step, tile_seed, heading, load, walker, seed, max_steps, robot = job
+    tile = synth_tile(slope, rough, step, seed=tile_seed)
+    return walk(tile, heading, load, walker, seed, max_steps, robot)
+
+
+def walk_terrain_grid(
+    slopes,
+    roughness,
+    steps_m,
+    headings,
+    loads,
+    presets,
+    seeds,
+    max_steps: int = 400,
+    workers: int = 1,
+    robot: str = "leaper_phys",
+    walker: str = "cpg",
+    tile_seed: int = 0,
+) -> list[WalkRecord]:
+    """Every made-up tile (slope x roughness x step) x heading x load x preset x seed.
+
+    Tiles rise towards heading 0, so heading 0 is straight uphill, 180 downhill, 90 / 270
+    across the slope.
+    """
+    jobs = [
+        (float(sl), float(r), float(st), tile_seed, int(h), float(load), f"{walker}:{p}", int(s),
+         max_steps, robot)
+        for sl in slopes for r in roughness for st in steps_m
+        for h in headings for load in loads for p in presets for s in seeds
+    ]  # fmt: skip
+    return map_jobs(_terrain_job, jobs, workers)
 
 
 def write_walks(records: list[WalkRecord], root: Path, part: str) -> list[Path]:

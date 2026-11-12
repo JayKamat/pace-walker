@@ -80,7 +80,45 @@ class WalkLogConfig:
         _check_loads(self.loads)
 
 
-EXPERIMENTS: dict[str, type] = {"gait_check": GaitCheckConfig, "walk_log": WalkLogConfig}
+@dataclass
+class TerrainWalkConfig:
+    """``pace walk-terrain``: walks on made-up tiles (slope x roughness x step height) at
+    several headings and loads, into the walk table under ``site=synth``."""
+
+    slopes: list[float] = field(default_factory=lambda: [0.0, 2.0, 4.0, 6.0])  # degrees
+    roughness: list[float] = field(default_factory=lambda: [0.0, 0.005, 0.01])  # RMS meters
+    step_heights: list[float] = field(default_factory=lambda: [0.0])  # meters
+    headings: list[int] = field(default_factory=lambda: [0, 45, 90, 135, 180, 225, 270, 315])
+    loads: list[float] = field(default_factory=lambda: [0.0, 0.2, 0.4])
+    presets: list[str] = field(default_factory=lambda: ["medium"])
+    seeds: int = 5
+    steps: int = 400  # 20 s; a walk also ends when the robot reaches the far side (9 m)
+    workers: int = 1
+    robot: str = "leaper_phys"
+    walker: str = "cpg"
+    tile_seed: int = 0
+    out: str = ""  # walk table folder; default data/processed/walks
+
+    def validate(self) -> None:
+        _check_common(self.seeds, self.steps, self.workers, self.robot, self.walker)
+        _check_loads(self.loads)
+        if not self.slopes or any(not 0 <= s < 60 for s in self.slopes):
+            raise ValueError("slopes must be within 0-60 degrees")
+        if not self.roughness or min(self.roughness) < 0:
+            raise ValueError("roughness must be >= 0 meters")
+        if not self.step_heights or min(self.step_heights) < 0:
+            raise ValueError("step_heights must be >= 0 meters")
+        if not self.headings or any(h % 45 or not 0 <= h < 360 for h in self.headings):
+            raise ValueError("headings must be multiples of 45 within 0-315")
+        if not self.presets:
+            raise ValueError("presets must not be empty")
+
+
+EXPERIMENTS: dict[str, type] = {
+    "gait_check": GaitCheckConfig,
+    "walk_log": WalkLogConfig,
+    "terrain_walks": TerrainWalkConfig,
+}
 
 
 def _check_common(seeds, steps, workers, robot, walker) -> None:

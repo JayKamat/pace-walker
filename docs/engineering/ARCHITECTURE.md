@@ -46,7 +46,7 @@ def _sac(env, setting="base"):  # setting = checkpoint name
 ```
 
 After that, `pace walk-log --walker sac --presets base` and `walker: sac` in an experiment
-YAML both work. Built-ins today: robot `leaper`, walker `cpg`, terrain `flat`, no planners.
+YAML both work. Built-ins today: robots `leaper` (stock) and `leaper_phys` (15 kg, 80 N·m motors), walker `cpg`, terrain `flat`, no planners.
 Factories import lazily, so importing the registry never loads MuJoCo. A walker implements
 `reset()`, `act()`, `advance()` and `settings()` (see `pace.core.protocols.Walker`).
 

@@ -74,6 +74,9 @@ side panels. Letter keys toggle the viewer's visual flags, so the game avoids th
 To measure the gait instead of playing: `uv run pace gait-check --video --log-steps`
 (fields explained in [docs/engineering/DATA_DICTIONARY.md](docs/engineering/DATA_DICTIONARY.md)).
 
+To see what a load does (simulation only): `uv run pace run configs/experiments/payload_check.yaml`,
+`uv run pace run configs/experiments/terrain_walks.yaml workers=4`, then `uv run pace report load`.
+
 ## Repo layout
 
 ```

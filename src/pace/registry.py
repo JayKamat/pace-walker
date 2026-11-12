@@ -11,7 +11,7 @@ this file with lazy imports, so importing the registry never loads MuJoCo.
 
 | Registry | Factory signature | Built-in |
 |---|---|---|
-| ``ROBOTS``    | ``(load_frac=0.0, **env_kwargs) -> (env, info)`` | ``leaper`` |
+| ``ROBOTS``    | ``(load_frac=0.0, **env_kwargs) -> (env, info)`` | ``leaper``, ``leaper_phys`` |
 | ``WALKERS``   | ``(env, setting) -> Walker`` (``pace.core.protocols``) | ``cpg`` |
 | ``TERRAINS``  | ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor) | ``flat`` |
 | ``PLANNERS``  | ``(**kwargs) -> Planner`` | none yet |
@@ -69,6 +69,15 @@ def _leaper(load_frac: float = 0.0, **env_kwargs):
     from pace.sim.leaper import make_env
 
     return make_env(load_frac, **env_kwargs)
+
+
+@ROBOTS.register("leaper_phys")
+def _leaper_phys(load_frac: float = 0.0, **env_kwargs):
+    """Physically scaled Leaper (15 kg, 80 N·m motors); the load is a box on the torso."""
+    from pace.sim.leaper import make_env
+    from pace.sim.model import PhysScale
+
+    return make_env(load_frac, scale=PhysScale(), **env_kwargs)
 
 
 @WALKERS.register("cpg")
