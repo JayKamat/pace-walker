@@ -16,6 +16,9 @@ gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 | Per-step log, 96 columns (`--log-steps`) | see [DATA_DICTIONARY.md](../engineering/DATA_DICTIONARY.md) | seconds |
 | Live viewer (`pace play`) | real time, keys work, auto-reset on fall | tested on macOS only |
 | Walk table (`pace walk-log` → `data/processed/walks/site=flat/`) | 45 `WalkRecord` rows | ≈ 9 s serial, 2.8 s with `--workers 4` |
+| Scaled robot `--robot leaper_phys` (15 kg, 80 N·m, boxed payload) | load changes speed, energy and falls (below) | same speed as stock |
+| Terrain walks (`pace walk-terrain` → `site=synth/`): heightfield under the robot, 8 headings | 1,440 `WalkRecord` rows | 157 s with 4 workers |
+| Load figure (`pace report load`) | `reports/figures/slide22_load_effect.png` | seconds |
 | Experiment YAMLs (`pace run`), run folders with config + git commit + versions | works | — |
 | Wheel + sdist (`uv build`), configs bundled; works installed outside the repo | works | seconds |
 | Docker image for headless Linux runs | written, **not built** (no Docker on the Mac) | — |
@@ -43,14 +46,59 @@ From the per-step log (medium and fast, no load, seed 0):
   Medium scores 2.73 per step, fast 2.24; fast walks 18 % further but scores 18 % less.
 - Motor commands never exceed 0.78 of the ±1 range.
 
-## Known limitation (parked)
+## Payload now changes the walk (scaled robot, PRELIMINARY)
 
-**Payload has almost no effect on the stock Leaper.** The model weighs 0.22 kg in total,
-but each motor gives up to 150 N·m and the joints have heavy armature and damping.
-A 40 % load changes energy by under 0.1 %; the trot still walks carrying 100× its body
-weight (22 kg) and only collapses at ≈ 400×. So absolute energy and CoT from this model are
-not meaningful, and the payload question needs a physically scaled model. Decision
-(29 Oct): keep the stock model for now; revisit the scale later.
+Runs in this section: Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, 12 Nov 2026,
+run folders `20261112_025654_walk_log` and `20261112_025713_terrain_walks`. Rebuild with
+`pace run configs/experiments/payload_check.yaml`, `pace run configs/experiments/terrain_walks.yaml`
+and `pace report load` (figure: `reports/figures/slide22_load_effect.png`).
+
+**The stock Leaper cannot answer the payload question.** It weighs 0.22 kg with 150 N·m
+motors and heavy joints; a 40 % load changes energy by under 0.1 %. Robot `leaper_phys`
+(`pace.sim.model.PhysScale`) is the same model with the body density raised so it weighs
+**15 kg** and the motors limited to **80 N·m**; the load is a box on top of the torso. The
+trot's gains are unchanged in N·m. ARC-RL's files are not edited. Joint armature and damping
+stay at the stock values: cutting either to 0.3× or less makes the 20 Hz trot unstable
+(falls on flat ground in a 108-setting sweep), so they are treated as part of the geared
+motors. Mass and torque were picked from a sweep (10–18 kg × 60–150 N·m) as a setting where
+the unloaded trot is healthy and the load effect is steady rather than a cliff.
+
+Flat floor, `leaper_phys`, 5 seeds × 50 s, 0 falls in all 45 walks:
+
+| Preset | Speed (m/s) at 0 / 20 / 40 % | Energy per meter (J/m) | CoT |
+|---|---|---|---|
+| medium | 0.605 / 0.546 / 0.472 (−22 %) | 676 / 744 / 853 (+26 %) | 4.60 / 4.21 / 4.14 |
+| fast | 0.682 / 0.634 / 0.585 (−14 %) | 740 / 790 / 847 (+14 %) | 5.03 / 4.48 / 4.11 |
+| slow | 0.095 / 0.083 / 0.066 | 3405 / 3813 / 4769 | 23.1 / 21.6 / 23.2 |
+
+The slow preset barely moves the 15 kg robot (the stock model walked it at 0.26 m/s), so use
+medium and fast. CoT falls slightly with load because energy grows more slowly than mass.
+
+Made-up terrain tiles (`pace.sim.heightfield.synth_tile`: a tilted plane plus smooth bumps),
+medium trot, 4 slopes × 3 roughness levels × 8 headings × 3 loads × 5 seeds = **1,440 walks**
+of up to 20 s, logged by one command in 157 s on 4 cores:
+
+| | 0 % load | 20 % load | 40 % load |
+|---|---|---|---|
+| Falls, all 1,440 walks | 9.8 % | 16.7 % | 24.2 % |
+| Falls walking uphill (within 45°), slope 0° | 0 % | 4 % | 2 % |
+| slope 2° | 7 % | 16 % | 36 % |
+| slope 4° | 20 % | 49 % | 69 % |
+| slope 6° | 71 % | 93 % | 100 % |
+| Falls on 1 cm RMS bumps (all slopes, headings) | 14 % | 21 % | 35 % |
+| Mean speed on 1 cm RMS bumps (m/s) | 0.44 | 0.36 | 0.25 |
+
+Heading matters as much as load: on the 6° slope the unloaded robot falls in 87 % of
+straight-uphill walks, 7–13 % across the slope and 0 % downhill. The hand-made trot is blind
+and open-loop, so these are the baseline numbers the tuned and learned walkers have to beat.
+
+**Limits.** The tiles are not real sites and are not fitted to any (real lidar tiles are
+`pace.terrain`). A fall is ARC-RL's rule measured above the local ground (torso 0.2–1.0 m
+above the ground under it), so climbing a hill is not counted as a fall. Heightfield cells
+are 5 cm (about a ninth of the 0.45 m leg). ARC-RL's reset noise can start a foot under the
+ground, which a heightfield does not push back out, so the robot is lifted clear at reset.
+The stock numbers elsewhere in this file were re-checked on Linux and agree within a few
+percent (medium 0.511 / 0.606 / 0.617 m/s, fast 0.739 / 0.701 / 0.677 m/s).
 
 ## Rough-terrain pilot (Oct 7 script, re-run unchanged, fast trot, 5 seeds)
 
@@ -79,8 +127,12 @@ env steps on the cloud CPU); SAC training rate not re-timed yet.
 ## Open items
 
 - Henry's modules: terrain tiles (`load_site`), walk table storage, models, planner, cost.
-- `sim.walk()` on terrain tiles and all 8 headings; SAC walkers.
-- Payload scale fix (parked, see above).
+- SAC walkers; CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock
+  trot fails).
+- Walk real lidar tiles: `load_site` has to hand `pace.sim` a height grid
+  (`pace.sim.heightfield.HeightTile`, refined to 5 cm); `TileGrid` holds features only.
+- Review the scaled robot's numbers (15 kg, 80 N·m, stock armature and damping) together.
+- Re-run the payload and terrain experiments on a Mac and compare with the Linux numbers.
 - Terrain course under `pace play` (optional).
 - Re-time SAC training speed on our laptops (deck slide 15).
 - `.github/CODEOWNERS` once both GitHub handles are confirmed.
