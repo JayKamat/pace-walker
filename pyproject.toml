@@ -8,12 +8,14 @@ license = { text = "MIT" }
 authors = [{ name = "Jagannath Kamat" }, { name = "Henry Mitrano" }]
 # Core: what every module and the planner/cost/model code needs.
 dependencies = [
-    "numpy>=2.0",
+    "numpy>=1.26,<2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "numpy>=2.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "pandas>=2.2",
     "scipy>=1.13",
     "scikit-learn>=1.5",
     "matplotlib>=3.9",
-    "pyarrow>=17",
+    "pyarrow>=17,<20; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "pyarrow>=17; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "duckdb>=1.1",
     "pyyaml>=6.0",
     "typer>=0.12",
@@ -22,9 +24,12 @@ dependencies = [
 [project.optional-dependencies]
 # Simulation: MuJoCo + the ARC-RL Leaper robot (ARC-RL itself is a git submodule).
 sim = [
-    "mujoco>=3.2",
+    "mujoco>=3.2,<3.4",
     "gymnasium[mujoco]>=1.0",
-    "torch>=2.4",
+    # PyTorch stopped publishing Intel macOS wheels after 2.2.2. PACE's scripted
+    # CPG simulator does not use PyTorch; this keeps the ARC-RL training code importable.
+    "torch>=2.2.2,<2.3; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "torch>=2.4; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "h5py>=3.11",
     "tqdm>=4.66",
     "cma>=4.0",
