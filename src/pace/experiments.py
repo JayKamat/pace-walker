@@ -10,7 +10,7 @@ import logging
 import time
 from pathlib import Path
 
-from pace.config import GaitCheckConfig, WalkLogConfig, to_dict
+from pace.config import GaitCheckConfig, TerrainWalkConfig, WalkLogConfig, to_dict
 from pace.runs import finish_run, start_run
 
 log = logging.getLogger(__name__)
@@ -76,4 +76,40 @@ def run_walk_log(cfg: WalkLogConfig, echo=print) -> dict:
     return {"run": run, "walks": parts}
 
 
-RUNNERS = {"gait_check": run_gait_check, "walk_log": run_walk_log}
+def run_terrain_walks(cfg: TerrainWalkConfig, echo=print) -> dict:
+    import pandas as pd
+
+    from pace.paths import PROCESSED
+    from pace.sim.rollout import walk_terrain_grid, write_walks
+
+    seeds = list(range(cfg.seeds))
+    run = start_run("terrain_walks", to_dict(cfg), seeds=seeds)
+    t0 = time.perf_counter()
+    records = walk_terrain_grid(
+        cfg.slopes, cfg.roughness, cfg.step_heights, cfg.headings, cfg.loads, cfg.presets,
+        seeds, cfg.steps, workers=cfg.workers, robot=cfg.robot, walker=cfg.walker,
+        tile_seed=cfg.tile_seed,
+    )  # fmt: skip
+    elapsed = time.perf_counter() - t0
+    root = Path(cfg.out) if cfg.out else PROCESSED / "walks"
+    parts = write_walks(records, root, part=run.name)
+    df = pd.DataFrame([r.__dict__ for r in records])
+    summary = df.groupby(["tile_id", "load_frac"], sort=False).agg(
+        walks=("walk_id", "size"),
+        falls=("fell", "sum"),
+        speed_mps=("speed_mps", "mean"),
+    )
+    summary.round(3).to_csv(run / "summary.csv")
+    echo(summary.round(3).to_string())
+    finish_run(run, {"summary": run / "summary.csv", **{f"walks_{i}": p for i, p in
+               enumerate(parts)}}, walks=len(records), grid_seconds=round(elapsed, 2))  # fmt: skip
+    echo(f"{len(records)} walks in {elapsed:.1f} s ({cfg.workers} worker(s)) -> {root}")
+    echo(f"Run record in {run}  (simulation only)")
+    return {"run": run, "walks": parts}
+
+
+RUNNERS = {
+    "gait_check": run_gait_check,
+    "walk_log": run_walk_log,
+    "terrain_walks": run_terrain_walks,
+}

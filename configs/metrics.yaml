@@ -4,12 +4,14 @@
 
 fall:
   definition: torso height (qpos[2]) leaves [0.2, 1.0] m  # ARC-RL's episode-end rule
+  on_terrain: height is measured above the ground under the torso (pace.sim.env)
   healthy_z_m: [0.2, 1.0]
 
 energy:
   definition: sum over steps and the 12 joints of |torque * joint_speed| * dt
   formula: sum(abs(qfrc_actuator[6:18] * qvel[6:18])) * control_dt  # torque = gear (150) x actuator_force
   units: J  # relative units for the stock Leaper (0.22 kg body, see docs/engineering/DATA_DICTIONARY.md)
+  # torque = gear x actuator_force; gear is 150 for the stock robot, 80 for leaper_phys
   control_dt_s: 0.05
 
 cot:

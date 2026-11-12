@@ -49,3 +49,13 @@ def test_experiment_name_must_exist(tmp_path: Path):
     f.write_text("experiment: nope\n")
     with pytest.raises(ValueError):
         load_experiment(f)
+
+
+def test_terrain_walk_config_checks_its_lists():
+    from pace.config import TerrainWalkConfig, from_dict
+
+    cfg = from_dict(TerrainWalkConfig, {"slopes": [0, 4], "headings": [0, 180]})
+    assert cfg.robot == "leaper_phys" and cfg.loads == [0.0, 0.2, 0.4]
+    for bad in ({"headings": [30]}, {"slopes": [-1]}, {"roughness": []}, {"loads": [0.9]}):
+        with pytest.raises(ValueError):
+            from_dict(TerrainWalkConfig, bad)
