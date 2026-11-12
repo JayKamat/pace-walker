@@ -7,6 +7,7 @@ Read a doc only when the task needs it.
 |---|---|---|
 | `ai/` | [TRACKING.md](ai/TRACKING.md) | Board, sprints, task IDs, verticals, columns, usage log |
 | `ai/` | [TOKEN_RULES.md](ai/TOKEN_RULES.md) | How assistants keep sessions short and in sync |
+| `ai/` | [handoffs/](ai/handoffs/) | Dated Jay ↔ Henry handoffs; the newest is the current sync point |
 | `project/` | [ROADMAP.md](project/ROADMAP.md) | Phase checklist |
 | `project/` | [STATUS.md](project/STATUS.md) | What works today, measured numbers, open items |
 | `project/` | [DECK_MAP.md](project/DECK_MAP.md) | Master deck sections and data slots → code |
