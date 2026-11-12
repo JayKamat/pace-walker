@@ -128,3 +128,32 @@ def synth_tile(
         z = z + step_m * np.floor(along / step_every_m)
     tile_id = f"s{slope_deg:g}_r{roughness_m:g}_t{step_m:g}_a{aspect_deg:g}_{seed}"
     return HeightTile("synth", tile_id, z, cell_m, slope_deg, roughness_m, step_m)
+
+
+def grid_patch(
+    z: np.ndarray,
+    cell_m: float,
+    row: int,
+    col: int,
+    size_m: float,
+    scale: float = 1.0,
+    site: str = "real",
+    fine_cell_m: float = 0.05,
+) -> HeightTile:
+    """Cut a square patch out of a real height grid (e.g. a 1 m lidar window) and make it a
+    tile the feet can feel.
+
+    ``z[row, col]`` is the grid as read from a GeoTIFF (row 0 = north edge); the patch is
+    ``size_m`` wide (real meters) with its north-west corner at (row, col). ``scale`` shrinks
+    the ground by the same factor in all three directions (slopes are kept), so features can
+    be sized to the robot. Heights are made relative to the patch's lowest point.
+    """
+    if scale <= 0 or size_m <= 0:
+        raise ValueError("scale and size_m must be > 0")
+    n = int(round(size_m / cell_m)) + 1
+    if row < 0 or col < 0 or row + n > z.shape[0] or col + n > z.shape[1]:
+        raise ValueError(f"patch {n} cells at ({row}, {col}) is outside the {z.shape} grid")
+    sub = np.asarray(z[row : row + n, col : col + n], dtype=float)[::-1]  # row 0 = south
+    sub = (sub - sub.min()) * scale
+    tile = HeightTile(site, f"r{row}_c{col}_s{size_m:g}_x{scale:g}", sub, cell_m * scale)
+    return refine(tile, fine_cell_m)

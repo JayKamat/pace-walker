@@ -5,3 +5,10 @@ sites:
     lidar_tile: USGS_1M_19_x33y468_MA_CentralEastern_2021_B21
     crs: EPSG:26919   # UTM 19N
     split: train
+    # Delivery jobs on this site (PROPOSED). Points are UTM 19N meters. Job A crosses the
+    # quarry walls: the straight line runs over patches where the robot fell in simulation,
+    # a detour about 9% longer avoids them (ILLUSTRATIVE slope-risk curve, not learned).
+    jobs:
+      A:
+        start: [331915, 4678605]
+        goal: [332275, 4678605]

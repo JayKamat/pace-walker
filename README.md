@@ -50,6 +50,8 @@ Drive the stock Leaper (ARC-RL's own trot, unchanged) live in a MuJoCo window:
 
 ```bash
 uv run pace play                          # or: --preset fast --payload 0.2
+uv run pace play --robot leaper_phys --terrain quincy   # real lidar ground (simulation)
+uv run pace play --robot leaper_phys --job A --route least_cost --terrain-gait   # follow a route
 ```
 
 On macOS this re-launches itself under `mjpython`, which MuJoCo's viewer needs there.
