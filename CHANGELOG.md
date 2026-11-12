@@ -1,0 +1,28 @@
+# Changelog
+
+Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
+`.github/workflows/release.yml`). All results are simulation only.
+
+## Unreleased
+
+- Robot `leaper_phys`: the Leaper scaled to 15 kg with 80 N·m motors and a boxed payload, so
+  a load changes speed, energy and falls. The stock `leaper` is unchanged.
+- Height tiles under the robot as a MuJoCo heightfield (`pace.sim.heightfield`,
+  `pace.sim.model`, `pace.sim.env`); falls are measured above the local ground.
+- `sim.walk()` on a tile at all 8 headings; `pace walk-terrain` and `terrain_walks.yaml`
+  log walks on made-up tiles into `site=synth`; `payload_check.yaml`.
+- `pace report load`: figure of what a load does to speed, energy and falls.
+
+## 0.1.0 (initial setup)
+
+- Setup on macOS with uv and Python 3.12; ARC-RL Leaper as a pinned submodule; `pace doctor`.
+- Stock gait check (`pace gait-check`): presets × payloads × seeds, videos, per-step log.
+- Live viewer (`pace play`): steer, change speed and payload, shove, leg loss.
+- Walk table (`pace walk-log`): `WalkRecord` rows, site-partitioned Parquet.
+- Layout follows the master deck: section packages, slide-11 contract stubs with xfail tests,
+  `configs/metrics.yaml` semantic layer, deck map, roadmap, reports folders.
+- Structure for growth: `pace.core` shared types and protocols, name registries for robots /
+  walkers / terrains / planners, validated experiment configs (`pace run`), run folders with
+  provenance, `--workers` parallel runs, CLI package with `--verbose`, wheel with configs,
+  release workflow, Dockerfile for headless runs.
+- Shared AI context (`AGENTS.md`, `CLAUDE.md`), setup guide for a new teammate.

@@ -1,0 +1,34 @@
+# Semantic layer: one definition per metric (master deck slide 13).
+# Every query, chart, test and report computes these the same way. pace.data turns them
+# into DuckDB views; change a definition only in a PR both of us approve.
+
+fall:
+  definition: torso height (qpos[2]) leaves [0.2, 1.0] m  # ARC-RL's episode-end rule
+  on_terrain: height is measured above the ground under the torso (pace.sim.env)
+  healthy_z_m: [0.2, 1.0]
+
+energy:
+  definition: sum over steps and the 12 joints of |torque * joint_speed| * dt
+  formula: sum(abs(qfrc_actuator[6:18] * qvel[6:18])) * control_dt  # torque = gear (150) x actuator_force
+  units: J  # relative units for the stock Leaper (0.22 kg body, see docs/engineering/DATA_DICTIONARY.md)
+  # torque = gear x actuator_force; gear is 150 for the stock robot, 80 for leaper_phys
+  control_dt_s: 0.05
+
+cot:
+  definition: cost of transport
+  formula: energy / (mass_kg * 9.81 * distance_m)
+  mass: body mass plus payload
+
+speed:
+  formula: distance_m / t_end_s
+
+p_fall:
+  definition: calibrated model output, per (tile, heading, load, gait)
+
+cost_per_job:
+  formula: trips * (hours * (robot_usd_per_hour + operator_usd_per_hour) + kwh * energy_usd_per_kwh) + p_fall * fall_usd
+  trips: ceil(load_kg / load_per_trip_kg)
+  prices: configs/prices.yaml
+
+split:
+  rule: by site; the held-out site (configs/sites.yaml, split = test) is read only at the end

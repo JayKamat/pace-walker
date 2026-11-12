@@ -1,0 +1,176 @@
+# Status
+
+Where the project stands, with the runs behind each number. Simulation only throughout.
+Update this file in the same PR as the work it describes. Plan: [ROADMAP.md](ROADMAP.md).
+
+Runs below: Jay's MacBook (Apple Silicon), macOS, Python 3.12.14, MuJoCo 3.17.0,
+gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
+
+## What works today
+
+| Item | Result | Time |
+|---|---|---|
+| Setup: `uv sync --all-extras`, `pace doctor` | All good | < 1 min after downloads |
+| Stock trot, 3 presets × 0/20/40 % load × 5 seeds (`pace gait-check`) | 45 runs, 0 falls | ≈ 9 s |
+| Videos following the robot (`--video`) | 6 clips | ≈ 21 s |
+| Per-step log, 96 columns (`--log-steps`) | see [DATA_DICTIONARY.md](../engineering/DATA_DICTIONARY.md) | seconds |
+| Live viewer (`pace play`) | real time, keys work, auto-reset on fall | tested on macOS only |
+| Real ground in `pace play --robot leaper_phys --terrain quincy` | Quincy Quarries lidar (USGS 3DEP 1 m), 30 m patch at true size | direct tile read until `lidar.read_window` lands |
+| Route following `pace play --job A --route least_cost\|shortest` | robot steers itself along a planned route on a 380 m lidar corridor | stand-in planner (preview method) until `pace.planner` lands |
+| Balance reflex `--balance` (key 5) | front legs shorten as the nose rises; stops backflips | off by default |
+| Terrain-aware gait `--terrain-gait` | 5 trot settings picked from the slope 1.5 m ahead | settings from CMA-ES on made-up slopes |
+| Walk table (`pace walk-log` → `data/processed/walks/site=flat/`) | 45 `WalkRecord` rows | ≈ 9 s serial, 2.8 s with `--workers 4` |
+| Scaled robot `--robot leaper_phys` (15 kg, 80 N·m, boxed payload) | load changes speed, energy and falls (below) | same speed as stock |
+| Terrain walks (`pace walk-terrain` → `site=synth/`): heightfield under the robot, 8 headings | 1,440 `WalkRecord` rows | 157 s with 4 workers |
+| Load figure (`pace report load`) | `reports/figures/slide22_load_effect.png` | seconds |
+| Experiment YAMLs (`pace run`), run folders with config + git commit + versions | works | — |
+| Wheel + sdist (`uv build`), configs bundled; works installed outside the repo | works | seconds |
+| Docker image for headless Linux runs | written, **not built** (no Docker on the Mac) | — |
+| ARC-RL controller CLI (`--video`, `--out`) | works | ≈ 1.4 s |
+| ARC-RL `collect_dataset` (5 episodes) | works | ≈ 1.3 s |
+| Hugging Face expert dataset (`leaper_cpg.hdf5`, 1000 episodes) | downloads | ≈ 13 s |
+| ARC-RL SAC training (`main.py`, 2 tiny epochs) + checkpoint reload | works (macOS: `DISPLAY=:0 WANDB_MODE=disabled`) | ≈ 5 s per reload + epoch |
+| Bastion, Queen, Tick CPG controllers | each runs | ≈ 0.4 s |
+
+## Stock trot on flat ground (5 seeds × 50 s each)
+
+| Preset | Load | Falls | Speed (m/s) | Distance (m) |
+|---|---|---|---|---|
+| slow | 0 / 0.2 / 0.4 | 0/5 each | 0.263 / 0.290 / 0.273 | 13.1 / 14.5 / 13.7 |
+| medium | 0 / 0.2 / 0.4 | 0/5 each | 0.520 / 0.607 / 0.615 | 26.0 / 30.4 / 30.7 |
+| fast | 0 / 0.2 / 0.4 | 0/5 each | 0.744 / 0.689 / 0.656 | 37.2 / 34.5 / 32.8 |
+
+From the per-step log (medium and fast, no load, seed 0):
+
+- Torso height is steady at 0.43 m (range 0.395–0.496), far from the 0.2 m fall line.
+  Roll stays within ±8°; pitch averages +3–4° (nose slightly down).
+- The front feet touch the ground only ≈ 11 % of the time; the rear feet 34–43 %. All four
+  feet are in the air ≈ 18 % of the time, so it is a bouncing trot, not a clean diagonal one.
+- The reward favours *medium*: its 1.2 Hz clock and 0.6 m/s target match that preset.
+  Medium scores 2.73 per step, fast 2.24; fast walks 18 % further but scores 18 % less.
+- Motor commands never exceed 0.78 of the ±1 range.
+
+## Payload now changes the walk (scaled robot, PRELIMINARY)
+
+Runs in this section: Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, 12 Nov 2026,
+run folders `20261112_025654_walk_log` and `20261112_025713_terrain_walks`. Rebuild with
+`pace run configs/experiments/payload_check.yaml`, `pace run configs/experiments/terrain_walks.yaml`
+and `pace report load` (figure: `reports/figures/slide22_load_effect.png`).
+
+**The stock Leaper cannot answer the payload question.** It weighs 0.22 kg with 150 N·m
+motors and heavy joints; a 40 % load changes energy by under 0.1 %. Robot `leaper_phys`
+(`pace.sim.model.PhysScale`) is the same model with the body density raised so it weighs
+**15 kg** and the motors limited to **80 N·m**; the load is a box on top of the torso. The
+trot's gains are unchanged in N·m. ARC-RL's files are not edited. Joint armature and damping
+stay at the stock values: cutting either to 0.3× or less makes the 20 Hz trot unstable
+(falls on flat ground in a 108-setting sweep), so they are treated as part of the geared
+motors. Mass and torque were picked from a sweep (10–18 kg × 60–150 N·m) as a setting where
+the unloaded trot is healthy and the load effect is steady rather than a cliff.
+
+Flat floor, `leaper_phys`, 5 seeds × 50 s, 0 falls in all 45 walks:
+
+| Preset | Speed (m/s) at 0 / 20 / 40 % | Energy per meter (J/m) | CoT |
+|---|---|---|---|
+| medium | 0.605 / 0.546 / 0.472 (−22 %) | 676 / 744 / 853 (+26 %) | 4.60 / 4.21 / 4.14 |
+| fast | 0.682 / 0.634 / 0.585 (−14 %) | 740 / 790 / 847 (+14 %) | 5.03 / 4.48 / 4.11 |
+| slow | 0.095 / 0.083 / 0.066 | 3405 / 3813 / 4769 | 23.1 / 21.6 / 23.2 |
+
+The slow preset barely moves the 15 kg robot (the stock model walked it at 0.26 m/s), so use
+medium and fast. CoT falls slightly with load because energy grows more slowly than mass.
+
+Made-up terrain tiles (`pace.sim.heightfield.synth_tile`: a tilted plane plus smooth bumps),
+medium trot, 4 slopes × 3 roughness levels × 8 headings × 3 loads × 5 seeds = **1,440 walks**
+of up to 20 s, logged by one command in 157 s on 4 cores:
+
+| | 0 % load | 20 % load | 40 % load |
+|---|---|---|---|
+| Falls, all 1,440 walks | 9.8 % | 16.7 % | 24.2 % |
+| Falls walking uphill (within 45°), slope 0° | 0 % | 4 % | 2 % |
+| slope 2° | 7 % | 16 % | 36 % |
+| slope 4° | 20 % | 49 % | 69 % |
+| slope 6° | 71 % | 93 % | 100 % |
+| Falls on 1 cm RMS bumps (all slopes, headings) | 14 % | 21 % | 35 % |
+| Mean speed on 1 cm RMS bumps (m/s) | 0.44 | 0.36 | 0.25 |
+
+Heading matters as much as load: on the 6° slope the unloaded robot falls in 87 % of
+straight-uphill walks, 7–13 % across the slope and 0 % downhill. The hand-made trot is blind
+and open-loop, so these are the baseline numbers the tuned and learned walkers have to beat.
+
+**Limits.** The tiles are not real sites and are not fitted to any (real lidar tiles are
+`pace.terrain`). A fall is ARC-RL's rule measured above the local ground (torso 0.2–1.0 m
+above the ground under it), so climbing a hill is not counted as a fall. Heightfield cells
+are 5 cm (about a ninth of the 0.45 m leg). ARC-RL's reset noise can start a foot under the
+ground, which a heightfield does not push back out, so the robot is lifted clear at reset.
+The stock numbers elsewhere in this file were re-checked on Linux and agree within a few
+percent (medium 0.511 / 0.606 / 0.617 m/s, fast 0.739 / 0.701 / 0.677 m/s).
+
+## Rough-terrain pilot (Oct 7 script, re-run unchanged, fast trot, 5 seeds)
+
+| Region | Crossed | Fell | Oct 7 (crossed / fell) |
+|---|---|---|---|
+| flat | 5/5 | 0/5 | 5/5, 0/5 |
+| rubble 2 cm | 5/5 | 0/5 | 5/5, 0/5 |
+| rubble 5 cm | 4/5 | 0/5 | 3/5, 0/5 |
+| rubble 8 cm | 1/5 | 2/5 | 0/5, 3/5 |
+| step 5 cm | 3/5 | 2/5 | 3/5, 2/5 |
+| step 8 cm | 1/5 | 3/5 | 0/5, 4/5 |
+| step 12 cm | 0/5 | 4/5 | 0/5, 4/5 |
+| slope 8° | 1/5 | 4/5 | 1/5, 4/5 |
+| slope 15° | 0/5 | 5/5 | 0/5, 5/5 |
+
+Also re-run: steering courses (square, zigzag, U-turn) all complete with no fall; leg loss
+(fl or rl falls, fr or rr survives) and shoves (≤ 2 m/s survive, 4 m/s falls) match Oct 7.
+
+## Real terrain: Quincy job A (simulation only, PRELIMINARY)
+
+Job A (`configs/sites.yaml`, PROPOSED) crosses the quarry walls: shortest route 360 m, least-cost
+route 393 m (+9 %), both from a stand-in planner with the preview's ILLUSTRATIVE slope-to-fall
+curve. `leaper_phys`, payload 0 / 20 / 40 %, 3 seeds each (9 runs per row, means). After a fall
+or a 20 s stall the robot is stood up 1 m further along the route; "unaided" is the share of the
+route it actually walked.
+
+| route | trot | time to goal | falls | stalls | unaided |
+|---|---|---|---|---|---|
+| least cost | stock | 30.2 min | 5.8 | 8.0 | 91 % |
+| least cost | balance reflex | 31.3 min | 0.3 | 17.4 | 89 % |
+| least cost | terrain-aware | 12.3 min | 1.0 | 1.9 | 98 % |
+| shortest | stock | 33.2 min | 32.0 | 30.6 | 65 % |
+| shortest | balance reflex | 35.9 min | 14.2 | 48.1 | 65 % |
+| shortest | terrain-aware | 15.7 min | 11.0 | 16.9 | 85 % |
+
+What we learned:
+
+- Every fall measured was a backflip (nose rises, robot rolls onto its back), mostly going
+  downhill. The balance reflex stops most of them but turns them into stalls on climbs.
+- The stock trot barely moves on 3 cm bumps (about 0.6 m in 30 s) and gets about 0.1 m up an
+  8-11° slope. The terrain-aware settings (short quick strides, stiffer joints, forward lean,
+  balance reflex on in most bands) reach 18 m and 5 m in the same tests.
+- The least-cost route beats the shortest on time, falls and stalls with every trot.
+
+**Limits.** One site, one job, a stand-in planner and fall curve, gait settings tuned on made-up
+slopes (not on Quincy). 1 m lidar smooths out rocks smaller than about a meter, and the tile's
+metadata gives no vertical accuracy. Outputs and scripts: `data/interim/quincy/` (local, not
+committed; its README indexes every file).
+
+## Deck numbers that drifted
+
+Listed with sources in [DECK_MAP.md](DECK_MAP.md#deck-numbers-to-update-re-run-on-jays-mac-29-oct-simulation-only):
+zigzag no longer falls; rubble 5/8 cm and step 8 cm counts; fast-trot speeds
+0.744 / 0.689 / 0.656 m/s; ≈ 5,500 env steps a second on one Mac core (the deck's 1,900 is
+env steps on the cloud CPU); SAC training rate not re-timed yet.
+
+## Open items
+
+- Henry's modules: terrain tiles (`load_site`), walk table storage, models, planner, cost.
+- SAC walkers; CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock
+  trot fails).
+- Replace the stand-in Quincy read and route planner in `pace.play` with `lidar.read_window`,
+  `site.load_site` and `pace.planner` once they land.
+- Walk real lidar tiles: `load_site` has to hand `pace.sim` a height grid
+  (`pace.sim.heightfield.HeightTile`, refined to 5 cm); `TileGrid` holds features only.
+- Review the scaled robot's numbers (15 kg, 80 N·m, stock armature and damping) together.
+- Re-run the payload and terrain experiments on a Mac and compare with the Linux numbers.
+- Re-time SAC training speed on our laptops (deck slide 15).
+- `.github/CODEOWNERS` once both GitHub handles are confirmed.
+- `pace play` on Windows / Linux: should run with plain Python (no `mjpython` needed) but is untested.
+- Build and try the Dockerfile on a machine with Docker; run the manual macOS CI job once.
