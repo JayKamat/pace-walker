@@ -40,8 +40,10 @@ def run_episode(
     max_steps: int,
     before_step: Callable[[], None] | None = None,
     after_step: Callable[[int, object, float, bool, dict], None] | None = None,
+    max_distance_m: float = float("inf"),
 ) -> EpisodeResult:
-    """Reset ``env`` with ``seed`` and walk until a fall, truncation or ``max_steps``.
+    """Reset ``env`` with ``seed`` and walk until a fall, truncation, ``max_steps`` or
+    ``max_distance_m`` of forward progress (the end of a terrain patch).
 
     ``before_step()`` runs before each step (e.g. render a frame);
     ``after_step(n, action, reward, terminated, info)`` runs after it (e.g. log a row).
@@ -69,7 +71,7 @@ def run_episode(
         if terminated:
             fell = True
             break
-        if truncated:
+        if truncated or float(data.qpos[0]) - x0 >= max_distance_m:
             break
     return EpisodeResult(
         steps=n,
