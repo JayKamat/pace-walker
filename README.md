@@ -79,6 +79,11 @@ To measure the gait instead of playing: `uv run pace gait-check --video --log-st
 To see what a load does (simulation only): `uv run pace run configs/experiments/payload_check.yaml`,
 `uv run pace run configs/experiments/terrain_walks.yaml workers=4`, then `uv run pace report load`.
 
+To rebuild the real-terrain baseline table (Quincy job A, 54 runs, about 8 min, simulation only):
+`uv run pace run configs/experiments/job_routes.yaml workers=4`, then `uv run pace report routes`.
+`uv run pace report dataset` and `uv run pace report pipeline` draw the dataset summary and
+the pipeline diagram into `reports/figures/`.
+
 ## Repo layout
 
 ```
