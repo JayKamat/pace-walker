@@ -185,3 +185,25 @@ def test_gait_bands_and_slope_ahead():
     for _ in range(10):
         band = g.update(c, (0.0, 0.0), 0.0, 0.05)
     assert band == "up_mild" and c.gait is GAIT_BANDS["up_mild"]
+
+
+@pytest.mark.sim
+def test_follow_route_returns_one_result_row(monkeypatch):
+    import numpy as np
+
+    import pace.play as play
+    from pace.sim.heightfield import grid_patch
+
+    def tiny_job(job, route):
+        tile = grid_patch(np.zeros((30, 30)), 1.0, 0, 0, 20.0, site="quincy")
+        return tile, np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]), {"p_fall": 0.01}
+
+    monkeypatch.setattr(play, "quincy_job", tiny_job)
+    row = play.follow_route("A", "least_cost", 0.2, 0, "terrain_gait", max_steps=600)
+    assert row["route"] == "least_cost" and row["gait"] == "terrain_gait"
+    assert row["load_frac"] == 0.2 and row["route_m"] == 2.0 and row["time_min"] <= 0.5
+    assert 0.0 <= row["unaided_frac"] <= 1.0 and row["falls"] >= 0
+    rows = play.route_grid("A", ["least_cost"], ["stock"], [0.0], [0], max_steps=5)
+    assert len(rows) == 1 and not rows[0]["reached"]
+    with pytest.raises(ValueError):
+        play.follow_route(gait="moonwalk")
