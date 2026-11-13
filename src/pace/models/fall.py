@@ -2,6 +2,11 @@
 calibrated, scored leave-one-site-out.
 
 TODO (Henry): implement with scikit-learn pipelines (slide 34).
+
+Concept: the learned fall-risk model turns walks into P(fall) for (tile, heading, load,
+walker). Calibration matters because cost multiplies by the probability; leave-one-site-out
+scoring proves it works on ground it never saw. Baseline: the ILLUSTRATIVE slope curve in
+``pace.play.illustrative_risk``. Deck slides 34-37; docs/project/CONCEPTS.md#learn.
 """
 
 from __future__ import annotations

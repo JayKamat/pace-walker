@@ -4,6 +4,11 @@ Curriculum 10 -> 20 -> 40 % load, 1 in 5 episodes unloaded. Stop rule: loaded re
 reaches 90 % of the base walker's unloaded reward, or the step budget runs out.
 
 TODO (Jay): implement ``finetune`` on top of ARC-RL's agent_sac.py.
+
+Concept: SAC (Soft Actor-Critic) learns a policy by trial and error, maximising reward plus
+an entropy bonus that keeps it exploring. Giving the policy the payload as an input lets one
+walker adapt to load. This is the learned side of the baseline-vs-learned comparison. Deck
+slides 24-27; docs/project/CONCEPTS.md#adapt.
 """
 
 from __future__ import annotations

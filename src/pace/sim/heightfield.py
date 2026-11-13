@@ -8,6 +8,10 @@ heightfield.
 
 Sizes are chosen against the Leaper's leg (hip to foot ≈ 0.45 m): the default grid is 5 cm,
 about a ninth of a leg, so bumps and steps are resolved well below one stride.
+
+Concept: lidar gives ground height on a grid; MuJoCo walks on the same kind of grid (a
+heightfield). Resolution is chosen against the leg, not the map: 1 m lidar smooths out rocks
+smaller than about a meter, a stated limit. Deck slide 18; docs/project/CONCEPTS.md#build.
 """
 
 from __future__ import annotations
