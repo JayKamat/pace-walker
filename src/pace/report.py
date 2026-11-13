@@ -176,3 +176,270 @@ def load_effect_figure(root: Path | None = None, out: Path | None = None) -> Pat
     fig.savefig(out, dpi=150, facecolor=SURFACE)
     plt.close(fig)
     return out
+
+
+# --- shared figure helpers --------------------------------------------------------------------
+GAIT_COLORS = {"stock": "#9a9891", "balance": "#eb6834", "terrain_gait": "#2a78d6"}
+GAIT_LABELS = {"stock": "stock trot", "balance": "balance reflex", "terrain_gait": "terrain-aware"}
+STATUS_COLORS = {"works": "#2a78d6", "stand-in": "#eb6834", "stub": "#9a9891"}
+
+
+def _style():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    plt.rcParams.update(
+        {
+            "font.size": 9,
+            "axes.edgecolor": GRID,
+            "text.color": INK,
+            "axes.labelcolor": MUTED,
+            "xtick.color": MUTED,
+            "ytick.color": MUTED,
+        }
+    )
+    return plt
+
+
+def _clean(ax, grid: str | None = "y"):
+    ax.set_facecolor(SURFACE)
+    if grid:
+        ax.grid(axis=grid, color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(length=0)
+
+
+def _save(fig, out: Path, note: str, top: float = 1.0) -> Path:
+    fig.text(0.01, 0.005, note, fontsize=7.5, color=MUTED)
+    fig.tight_layout(rect=(0, 0.03, 1, top))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, facecolor=SURFACE)
+    import matplotlib.pyplot as plt
+
+    plt.close(fig)
+    return out
+
+
+# --- slot 23: what the walk table holds -------------------------------------------------------
+def dataset_tables(df) -> dict:
+    """The numbers behind the dataset figure: walks and falls per site, and fall rate on the
+    made-up tiles by slope x heading and by bump height x load."""
+    synth = df[df["site"] == "synth"].copy()
+    if synth.empty:
+        raise ValueError("need walks on site=synth (run configs/experiments/terrain_walks.yaml)")
+    synth["slope_deg"] = synth["tile_id"].str.extract(r"^s([\d.]+)_")[0].astype(float)
+    synth["roughness_m"] = synth["tile_id"].str.extract(r"_r([\d.]+)_")[0].astype(float)
+    return {
+        "sites": df.groupby("site", as_index=False).agg(
+            walks=("walk_id", "size"),
+            falls=("fell", "sum"),
+            tiles=("tile_id", "nunique"),
+            hours=("t_end_s", lambda s: s.sum() / 3600),
+            km=("distance_m", lambda s: s.sum() / 1000),
+        ),
+        "slope_heading": synth.pivot_table(
+            index="slope_deg", columns="heading_deg", values="fell", aggfunc="mean"
+        ),
+        "roughness": synth.groupby(["roughness_m", "load_frac"], as_index=False).agg(
+            walks=("walk_id", "size"), fall_rate=("fell", "mean")
+        ),
+        "speed": synth.loc[~synth["fell"], ["load_frac", "speed_mps"]],
+        "columns": len(df.columns) - 2,  # without the two columns read_walks adds
+    }
+
+
+def dataset_figure(root: Path | None = None, out: Path | None = None) -> Path:
+    """Four panels summarising the walk table after the first logging runs (deck slot 23)."""
+    import numpy as np
+    from matplotlib.colors import LinearSegmentedColormap
+
+    plt = _style()
+    t = dataset_tables(read_walks(root))
+    out = Path(out) if out else FIGURES / "slot23_dataset.png"
+    fig, axes = plt.subplots(2, 2, figsize=(9.5, 6.6), facecolor=SURFACE)
+    (a, b), (c, d) = axes
+
+    _clean(a, "x")
+    s = t["sites"].sort_values("walks")
+    stayed = s["walks"] - s["falls"]
+    a.barh(s["site"], stayed, color=LOAD_COLORS[0.2], height=0.5, label="stayed up")
+    a.barh(s["site"], s["falls"], left=stayed, color=PRESET_COLORS["fast"], height=0.5,
+           label="fell", edgecolor=SURFACE, linewidth=2)  # fmt: skip
+    for y, r in enumerate(s.itertuples()):
+        a.text(r.walks, y, f"  {r.walks:,} walks · {r.tiles} tile(s) · {r.hours:.1f} h · "
+               f"{r.km:.1f} km", va="center", color=INK)  # fmt: skip
+    a.set_xlim(0, s["walks"].max() * 2.1)
+    a.set_yticks(range(len(s)), [f"site = {x}" for x in s["site"]])
+    a.set_xlabel("walks")
+    a.legend(frameon=False, loc="lower right", ncol=2)
+    total = int(s["walks"].sum())
+    a.set_title(f"Walk table: {total:,} walks, {t['columns']} columns each", loc="left",
+                fontsize=10, color=INK)  # fmt: skip
+
+    _clean(b, None)
+    m = 100 * t["slope_heading"]
+    cmap = LinearSegmentedColormap.from_list("falls", ["#eef4fc", "#2a78d6", "#0d366b"])
+    b.imshow(m.to_numpy(), cmap=cmap, vmin=0, vmax=100, aspect="auto")
+    for (i, j), v in np.ndenumerate(m.to_numpy()):
+        b.text(j, i, f"{v:.0f}", ha="center", va="center", color="white" if v > 45 else INK)
+    b.set_xticks(range(m.shape[1]), [f"{h:g}°" for h in m.columns])
+    b.set_yticks(range(m.shape[0]), [f"{x:g}°" for x in m.index])
+    b.set_xlabel("heading (0° = straight uphill, 180° = downhill)")
+    b.set_ylabel("slope")
+    b.spines[:].set_visible(False)
+    b.set_title("Made-up tiles: falls (% of walks) by slope and heading", loc="left",
+                fontsize=10, color=INK)  # fmt: skip
+
+    _clean(c)
+    r = t["roughness"]
+    levels = sorted(r["roughness_m"].unique())
+    loads = sorted(r["load_frac"].unique())
+    w = 0.8 / len(loads)
+    for k, load in enumerate(loads):
+        g = r[r["load_frac"] == load].set_index("roughness_m").reindex(levels)
+        x = np.arange(len(levels)) + (k - (len(loads) - 1) / 2) * w
+        bars = c.bar(x, 100 * g["fall_rate"], w * 0.9, color=LOAD_COLORS.get(load, MUTED),
+                     label=f"{100 * load:.0f} % load")  # fmt: skip
+        c.bar_label(bars, fmt="%.0f", padding=2, color=INK, fontsize=8)
+    c.set_xticks(range(len(levels)), [f"{1000 * x:g} mm" for x in levels])
+    c.set_xlabel("bump height (RMS)")
+    c.set_ylim(0, None)
+    c.legend(frameon=False, loc="upper left")
+    c.set_title("Made-up tiles: falls (% of walks) by bump height", loc="left", fontsize=10,
+                color=INK)  # fmt: skip
+
+    _clean(d)
+    sp = t["speed"]
+    bins = np.linspace(0, max(0.8, float(sp["speed_mps"].max())), 25)
+    for load in loads:
+        v = sp.loc[sp["load_frac"] == load, "speed_mps"]
+        h, _ = np.histogram(v, bins)
+        d.plot((bins[:-1] + bins[1:]) / 2, h, color=LOAD_COLORS.get(load, MUTED), linewidth=2,
+               label=f"{100 * load:.0f} % load (median {v.median():.2f} m/s)")  # fmt: skip
+    d.set_xlabel("speed (m/s), walks that stayed up")
+    d.set_ylim(0, None)
+    d.legend(frameon=False, loc="upper left")
+    d.set_title("Made-up tiles: walks by speed", loc="left", fontsize=10, color=INK)
+    return _save(fig, out, "Simulation only. Scaled Leaper (15 kg, 80 N·m motors), ARC-RL's "
+                 "hand-made trot, flat floor and made-up terrain tiles. PRELIMINARY.")  # fmt: skip
+
+
+# --- job routes: routes x gaits on a real site ------------------------------------------------
+def latest_run(name: str, root: Path | None = None) -> Path:
+    """The newest ``runs/*_<name>`` folder that finished (has results.csv)."""
+    import os
+
+    from pace.paths import RUNS
+
+    root = Path(root) if root else Path(os.environ.get("PACE_RUNS", RUNS))
+    runs = sorted(p for p in root.glob(f"*_{name}*") if (p / "results.csv").exists())
+    if not runs:
+        raise FileNotFoundError(
+            f"no finished {name} run under {root}; run "
+            f"`pace run configs/experiments/{name}.yaml` first"
+        )
+    return runs[-1]
+
+
+def routes_figure(run: Path | None = None, out: Path | None = None) -> Path:
+    """Time, falls, stalls and unaided share per route and gait, from a ``job_routes`` run."""
+    import numpy as np
+    import pandas as pd
+
+    plt = _style()
+    run = Path(run) if run else latest_run("job_routes")
+    df = pd.read_csv(run / "results.csv")
+    if df.empty:
+        raise ValueError(f"{run / 'results.csv'} has no rows")
+    job = str(df["job"].iloc[0])
+    out = Path(out) if out else FIGURES / f"job{job}_routes.png"
+    df["unaided_pct"] = 100 * df["unaided_frac"]
+    routes = [r for r in ("least_cost", "shortest") if r in set(df["route"])]
+    gaits = [g for g in GAIT_COLORS if g in set(df["gait"])]
+    panels = (("time_min", "Time to goal (min)", "%.1f"), ("falls", "Falls per run", "%.1f"),
+              ("stalls", "Stalls per run", "%.1f"),
+              ("unaided_pct", "Route walked unaided (%)", "%.0f"))  # fmt: skip
+    fig, axes = plt.subplots(1, 4, figsize=(12, 3.9), facecolor=SURFACE)
+    w = 0.8 / len(gaits)
+    for ax, (col, title, fmt) in zip(axes, panels, strict=True):
+        _clean(ax)
+        for k, g in enumerate(gaits):
+            sub = df[df["gait"] == g].groupby("route")[col]
+            mean = sub.mean().reindex(routes)
+            x = np.arange(len(routes)) + (k - (len(gaits) - 1) / 2) * w
+            ax.bar(x, mean, w * 0.9, color=GAIT_COLORS[g], label=GAIT_LABELS[g])
+            lo, hi = sub.min().reindex(routes), sub.max().reindex(routes)
+            ax.vlines(x, lo, hi, color=INK, linewidth=1)
+            for xi, top, m in zip(x, hi, mean, strict=True):
+                ax.annotate(fmt % m, (xi, top), (0, 3), textcoords="offset points",
+                            ha="center", fontsize=8, color=INK)  # fmt: skip
+        lengths = df.groupby("route")["route_m"].mean().reindex(routes)
+        ticks = [f"{r.replace('_', ' ')}\n{m:.0f} m" for r, m in lengths.items()]
+        ax.set_xticks(range(len(routes)), ticks)
+        ax.set_ylim(0, None)
+        ax.margins(y=0.12)
+        ax.set_title(title, loc="left", fontsize=10, color=INK)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, loc="upper left", ncol=len(gaits),
+               bbox_to_anchor=(0.02, 1.0))  # fmt: skip
+    n = int(df.groupby(["route", "gait"]).size().iloc[0])
+    return _save(fig, out, f"Simulation only, PRELIMINARY. Quincy job {job}, scaled Leaper, bars "
+                 f"= mean of {n} runs (loads x seeds), lines = lowest to highest run. Stand-in "
+                 "planner, ILLUSTRATIVE fall curve.", top=0.93)  # fmt: skip
+
+
+# --- pipeline diagram -------------------------------------------------------------------------
+# (stage, package, what it does, status today). Keep in step with docs/project/DECK_MAP.md.
+PIPELINE = (
+    ("Terrain", "pace.terrain", "USGS 1 m lidar\n→ 2 m tiles, features", "stand-in"),
+    ("Simulator", "pace.sim", "MuJoCo walks of the\nLeaper with a payload", "works"),
+    ("Gait", "pace.gait · train", "stock and terrain-aware\ntrot; SAC to come", "works"),
+    ("Walk table", "pace.sim → data", "one Parquet row per walk;\nDuckDB store to come", "works"),
+    ("Risk model", "pace.models", "P(fall) per tile,\nheading and load", "stub"),
+    ("Planner", "pace.planner", "A* over (tile, heading):\nleast cost vs shortest", "stand-in"),
+    ("Cost", "pace.cost", "dollars per job,\nrobot vs drone", "stub"),
+    ("Evaluation", "pace.eval · safety", "held-out site,\n95 % intervals, guards", "stub"),
+)
+STATUS_NOTES = {
+    "works": "works today, tested",
+    "stand-in": "runs today on a marked stand-in",
+    "stub": "interface and first test only",
+}
+
+
+def pipeline_figure(out: Path | None = None) -> Path:
+    """The pipeline as one row of stages, each marked with what is built today."""
+    from matplotlib.patches import FancyBboxPatch
+
+    plt = _style()
+    out = Path(out) if out else FIGURES / "pipeline.png"
+    n = len(PIPELINE)
+    fig, ax = plt.subplots(figsize=(13, 2.6), facecolor=SURFACE)
+    ax.set_xlim(0, n)
+    ax.set_ylim(0.12, 1)
+    ax.axis("off")
+    for i, (name, pkg, what, status) in enumerate(PIPELINE):
+        x = i + 0.06
+        ax.add_patch(FancyBboxPatch((x, 0.2), 0.88, 0.62, boxstyle="round,pad=0,rounding_size=0.04",
+                                    fc="white", ec=GRID, lw=1.2))  # fmt: skip
+        ax.add_patch(FancyBboxPatch((x, 0.2), 0.88, 0.05, boxstyle="round,pad=0,rounding_size=0.02",
+                                    fc=STATUS_COLORS[status], ec="none"))  # fmt: skip
+        ax.text(x + 0.44, 0.73, name, ha="center", va="center", fontsize=10.5, fontweight="bold")
+        ax.text(x + 0.44, 0.64, pkg, ha="center", va="center", fontsize=7.5, color=MUTED,
+                family="monospace")  # fmt: skip
+        ax.text(x + 0.44, 0.48, what, ha="center", va="center", fontsize=8, linespacing=1.4)
+        ax.text(x + 0.44, 0.31, status, ha="center", va="center", fontsize=8, color=MUTED)
+        if i < n - 1:
+            ax.annotate("", (i + 1.05, 0.51), (i + 0.95, 0.51),
+                        arrowprops=dict(arrowstyle="-|>", color=MUTED, lw=1.2))  # fmt: skip
+    for k, (status, note) in enumerate(STATUS_NOTES.items()):
+        box = "round,pad=0,rounding_size=0.01"
+        ax.add_patch(FancyBboxPatch((0.06 + 2.2 * k, 0.92), 0.16, 0.04, boxstyle=box,
+                                    fc=STATUS_COLORS[status], ec="none"))  # fmt: skip
+        ax.text(0.27 + 2.2 * k, 0.94, f"{status}: {note}", va="center", fontsize=8.5)
+    return _save(fig, out, "Every stage passes typed records (pace.core) to the next; one command "
+                 "(pace run <experiment>.yaml) writes a run folder with config, code version and "
+                 "outputs. Simulation only.")  # fmt: skip
