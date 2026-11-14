@@ -1,5 +1,14 @@
 # Progress report (≤ 4 pages)
 
+Draft: [progress_report.md](progress_report.md) → `progress_report.pdf` (4 pages). Summary,
+Architecture, the simulator and walker parts of Method, results and risks are drafted. To add
+before submitting: the fall-model paragraph and its figure (deck slot 38), and the agreed
+research question wording. Check the references against their sources.
+
+Build: `pandoc progress_report.md -s --css report.css --metadata pagetitle="PACE progress report" -o progress_report.html`,
+then print the HTML to PDF from a browser (Letter, margins from the page). Rebuild the figures
+first with the commands in [../figures/README.md](../figures/README.md).
+
 The course asks for: implementation status, data pipeline and baseline results,
 preliminary evaluation, lessons learned and remaining risks.
 
