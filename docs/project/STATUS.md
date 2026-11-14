@@ -32,6 +32,7 @@ gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 | ARC-RL controller CLI (`--video`, `--out`) | works | ≈ 1.4 s |
 | ARC-RL `collect_dataset` (5 episodes) | works | ≈ 1.3 s |
 | Hugging Face expert dataset (`leaper_cpg.hdf5`, 1000 episodes) | downloads | ≈ 13 s |
+| SAC walker training in `pace.train` (`pace run configs/experiments/sac_train.yaml`, then `sac_finetune.yaml`): load in the observation, learning curve + checkpoint per seed, walker `sac:<checkpoint>` | smoke run works end to end (3 seeds × 40,000 steps, then 3 fine-tune stages of 6,000 steps); **no trained walker yet** | ≈ 255 env steps a second per seed with 3 seeds side by side, so 1M steps ≈ 65 min a seed |
 | ARC-RL SAC training (`main.py`, 2 tiny epochs) + checkpoint reload | works (macOS: `DISPLAY=:0 WANDB_MODE=disabled`) | ≈ 5 s per reload + epoch |
 | Bastion, Queen, Tick CPG controllers | each runs | ≈ 0.4 s |
 
@@ -174,15 +175,19 @@ env steps on the cloud CPU); SAC training rate not re-timed yet.
 ## Open items
 
 - Henry's modules: terrain tiles (`load_site`), walk table storage, models, planner, cost.
-- SAC walkers; CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock
-  trot fails).
+- SAC walkers: run the full base training (3 seeds × 1M steps) and the load fine-tune. The
+  smoke run only shows the code path works: at 40,000 steps the policy still falls in most
+  evaluation episodes (return ≈ 240-600 against ≈ 2,690 / 2,575 / 2,405 for the stock medium
+  trot at 0 / 20 / 40 % load under the same reward, PRELIMINARY, simulation only).
+- A SAC policy only walks straight ahead; following a job route needs steering (the trot is
+  steered by biasing its hips). Decide how before the walker ladder on job A.
+- CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock trot fails).
 - Replace the stand-in Quincy read and route planner in `pace.play` with `lidar.read_window`,
   `site.load_site` and `pace.planner` once they land.
 - Walk real lidar tiles: `load_site` has to hand `pace.sim` a height grid
   (`pace.sim.heightfield.HeightTile`, refined to 5 cm); `TileGrid` holds features only.
 - Review the scaled robot's numbers (15 kg, 80 N·m, stock armature and damping) together.
 - Re-run the payload and terrain experiments on a Mac and compare with the Linux numbers.
-- Re-time SAC training speed on our laptops (deck slide 15).
 - `.github/CODEOWNERS` once both GitHub handles are confirmed.
 - `pace play` on Windows / Linux: should run with plain Python (no `mjpython` needed) but is untested.
 - Build and try the Dockerfile on a machine with Docker; run the manual macOS CI job once.

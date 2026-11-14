@@ -84,6 +84,11 @@ To rebuild the real-terrain baseline table (Quincy job A, 54 runs, about 8 min, 
 `uv run pace report dataset` and `uv run pace report pipeline` draw the dataset summary and
 the pipeline diagram into `reports/figures/`.
 
+To train the learned walker (simulation only): `uv run pace run configs/experiments/sac_train.yaml workers=3`
+trains the base SAC walker (3 seeds × 1M steps, about an hour a seed on a laptop core), then
+`uv run pace run configs/experiments/sac_finetune.yaml workers=3` teaches it to carry 10 → 20 → 40 %
+load. Each run folder holds the learning curve (`curve.csv`) and `seed_<n>/checkpoint.pt`.
+
 ## Repo layout
 
 ```

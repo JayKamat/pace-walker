@@ -17,7 +17,7 @@ Where each piece lives is in [DECK_MAP.md](DECK_MAP.md). Tick a box in the PR th
 - [x] `sim.walk()` → `WalkRecord` for the stock trot on flat ground, and `pace walk-log` writing `walks.parquet` (Jay)
 - [x] Physically scaled robot `leaper_phys` so a load changes speed, energy and falls (Jay)
 - [x] `sim.walk()` on height tiles at all 8 headings, `pace walk-terrain` (Jay)
-- [ ] SAC walkers (Jay)
+- [ ] SAC walkers (Jay). Training code and the `sac:<checkpoint>` walker are in; the full runs are next
 - [ ] Terrain tiles for 3–4 public sites: `terrain.load_site`, roughness, step height (Henry)
 - [x] Heightfield terrain under the Leaper, 5 cm cells against a 0.45 m leg (Jay)
 - [ ] Real lidar tiles handed to the simulator as height grids (Jay + Henry). Quincy patches and a
