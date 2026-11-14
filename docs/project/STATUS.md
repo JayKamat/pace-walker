@@ -195,19 +195,28 @@ Playground's Go1 joystick policy (trained with PPO on GPU by Google DeepMind; fl
 ground, ±1 kg), converted from ONNX to PyTorch (outputs match to 3e-6). Fine-tuned on the Mac
 with rsl_rl PPO: 256 robots on 14 cores, 2,000 iterations (≈ 12 M steps) in 9.5 min, on
 Quincy patches (20 m, 90th-percentile slope ≤ 30°) and 25 % flat ground, payload drawn per
-episode, Playground's physics randomisation. Run `20261114_031506_go1_finetune`, one seed.
+episode, Playground's physics randomisation.
 
 What the pretrained policy carries (20 s at 0.8 m/s, 3 seeds): on flat ground 0-100 % load
 with no falls (16.2 → 14.5 m); on a Quincy patch it fell in 2 of 3 runs even unloaded and
 within 2-5 m at 40 %. Terrain is the limit; load makes it fail sooner.
 
-Held-out Quincy patches (40 patches not used in training, 20 s at 0.8 m/s, clean sensors):
+Held-out Quincy patches (40 patches not used in training, 20 s at 0.8 m/s, clean sensors).
+Fine-tuned = mean ± std over 4 training seeds (runs `20261114_031506`, `_032813`, `_033749`,
+`_034700`, each ≈ 10 min):
 
 | load | fell, pretrained | fell, fine-tuned | distance, pretrained | distance, fine-tuned |
 |---|---|---|---|---|
-| 0 % | 30 % | 15 % | 11.0 m | 12.3 m |
-| 20 % | 43 % | 15 % | 10.2 m | 13.4 m |
-| 40 % | 70 % | 23 % | 7.3 m | 11.9 m |
+| 0 % | 30 % | 10 ± 4 % | 11.0 m | 12.3 m |
+| 20 % | 43 % | 12 ± 5 % | 10.2 m | 12.7 m |
+| 40 % | 70 % | 19 ± 5 % | 7.3 m | 12.4 m |
+
+The Leaper's 100-patch sweep repeated with the Go1 (same 30 m patches, 30 s east, reset after a
+fall; seed-0 fine-tune): patches with no falls, Leaper stock trot 74 (unloaded only); Go1
+pretrained 58 unloaded / 29 at 40 %; Go1 fine-tuned 81 / 59. Mean distance in 30 s: Leaper
+4.8 m, Go1 fine-tuned 17.0 m unloaded and 15.8 m at 40 %. The result holds on the 56 patches
+that overlap the training ground by less than 10 %. Steep patches (90th-percentile slope
+> 25°) remain hard: 21 % fall-free for the loaded fine-tuned Go1, against 74 % on gentler ones.
 
 Job A (stand-in planner, ILLUSTRATIVE risk; 3 loads × 3 seeds per row; Go1 steered with
 turn-rate commands, same stand-up rules as the Leaper table):
@@ -219,7 +228,8 @@ turn-rate commands, same stand-up rules as the Leaper table):
 | shortest | Go1 pretrained | 10.5 min | 16.9 | 8.3 | 86 % |
 | shortest | Go1 fine-tuned | 9.8 min | 12.7 | 6.2 | 90 % |
 
-- One training seed so far; the 12-patch evaluation during training is noisy (±20 points).
+- Job A and the patch sweep use the seed-0 walker; the 12-patch evaluation during training is
+  noisy (±20 points), so use the 40-patch numbers.
 - The Go1 terrain grid is 5 cm on the training patches and 25 cm on the job A corridor.
 - Scripts behind the tables and videos: `data/interim/gold/scripts/` (not in git).
 
