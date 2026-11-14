@@ -214,13 +214,18 @@ class Go1FinetuneConfig:
     lr: float = 3e-4
     entropy: float = 0.005
     init_std: float = 0.3
-    init: str = "pretrained"  # starting walker: Playground's policy or a fine-tuned .pt
+    robot: str = "go1"  # go1 or anymal_c
+    init: str = "pretrained"  # starting walker: Playground's Go1 policy, a .pt, or scratch
     job: str = ""  # a quincy job (e.g. A): some robots train on its routes
     route_share: float = 0.0  # share of robots walking the job's routes
 
     def validate(self) -> None:
         _check_loads(self.loads)
         _check_loads(self.eval_loads)
+        if self.robot not in ("go1", "anymal_c"):
+            raise ValueError("robot must be go1 or anymal_c")
+        if self.robot != "go1" and self.init == "pretrained":
+            raise ValueError("the pretrained policy is the Go1's; use init=scratch or a .pt")
         if not 0 <= self.route_share <= 1 or (self.route_share > 0 and not self.job):
             raise ValueError("route_share must be within 0-1 and needs a job")
         if len(self.loads) != 2 or self.loads[0] > self.loads[1]:

@@ -84,6 +84,25 @@ def body_mass_kg() -> float:
     return float(build_model().body_mass.sum())
 
 
+def strip_visuals(spec) -> None:
+    """Drop what only rendering needs (image textures and visual-only meshes) so a headless
+    training env uses tens of MB instead of hundreds. Masses come from explicit inertials, so
+    the physics is unchanged (checked by the caller)."""
+    import mujoco
+
+    for mat in spec.materials:
+        mat.textures = [""] * len(mat.textures)
+    for tex in list(spec.textures):
+        spec.delete(tex)
+    for g in list(spec.geoms):
+        if g.type == mujoco.mjtGeom.mjGEOM_MESH and g.contype == 0 and g.conaffinity == 0:
+            spec.delete(g)
+    used = {g.meshname for g in spec.geoms}
+    for mesh in list(spec.meshes):
+        if mesh.name not in used:
+            spec.delete(mesh)
+
+
 def start_x(terrain: HeightTile, start: str = "west") -> float:
     """Where on the patch (meters east of its centre) the robot starts: ``START_MARGIN_M`` in
     from the west edge (walks and routes), or the centre (training, commands in any direction)."""
@@ -91,7 +110,7 @@ def start_x(terrain: HeightTile, start: str = "west") -> float:
 
 
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
-                start: str = "west", payload_body: bool = False):  # fmt: skip
+                start: str = "west", payload_body: bool = False, visual: bool = True):  # fmt: skip
     """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
     starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
     always adds the box so its mass can be changed per episode)."""
@@ -107,6 +126,8 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
         if a.file.startswith("assets/"):
             a.file = str(xmls / a.file)
     robot_kg = sum(b.mass for b in spec.bodies)
+    if not visual:
+        strip_visuals(spec)
     if terrain is not None:
         h = spec.hfields[0]
         span = max(float(terrain.z.max() - terrain.z.min()), 1e-3)
@@ -161,17 +182,36 @@ class Go1Env(gym.Env):
     """
 
     metadata = {"render_modes": ["rgb_array"], "render_fps": 25}
+    HOME_KEY = "home"  # keyframe with the standing pose
+    TRUNK_BODY = TRUNK
+    MAX_FOOT_HEIGHT = MAX_FOOT_HEIGHT  # swing height the reward asks for (m)
+    TORSO_JITTER_KG = 1.0  # randomisation: mass added to or taken from the torso
+    CAMERA_M = 1.6  # render distance
+
+    def _build(self, payload_frac, terrain, start, payload_body):
+        return build_model(payload_frac, terrain, start, payload_body, self.visual)
+
+    def _setup_sensors(self, m) -> None:
+        self.imu = m.site("imu").id
+        self.feet_sites = np.array([m.site(f).id for f in FEET])
+        self._sens = {n: (m.sensor_adr[m.sensor(n).id], m.sensor_dim[m.sensor(n).id])
+                      for n in ["gyro", "local_linvel", "global_linvel", "global_angvel",
+                                "upvector", *[f"{f}_global_linvel" for f in FEET],
+                                *[f"{f}_floor_found" for f in FEET]]}  # fmt: skip
 
     def __init__(self, payload_frac: float = 0.0, terrain: HeightTile | None = None,
                  command=None, randomize: bool = False, noise: bool = True,
                  max_steps: int = 1000, random_yaw: bool | None = None,
                  payload_range: tuple[float, float] | None = None, start: str = "west",
-                 render_mode: str | None = None, width: int = 640, height: int = 360):  # fmt: skip
+                 render_mode: str | None = None, width: int = 640, height: int = 360,
+                 visual: bool = True):  # fmt: skip
         import mujoco
+
+        self.visual = visual  # False: no textures or visual meshes (training, evaluation)
 
         self.payload_frac, self.terrain, self.start = float(payload_frac), terrain, start
         self.payload_range = payload_range  # draw the load per episode (training)
-        self.model = build_model(payload_frac, terrain, start, payload_range is not None)
+        self.model = self._build(payload_frac, terrain, start, payload_range is not None)
         self.data = mujoco.MjData(self.model)
         self.dt = CTRL_DT
         self.n_sub = int(round(CTRL_DT / SIM_DT))
@@ -181,18 +221,13 @@ class Go1Env(gym.Env):
         self.render_mode, self._size = render_mode, (height, width)
         self._renderer = None
         m = self.model
-        self.home = m.keyframe("home").qpos.copy()
+        self.home = m.keyframe(self.HOME_KEY).qpos.copy()
         self.default_pose = self.home[7:].copy()
         lo, hi = m.jnt_range[1:].T
         self.soft_lo, self.soft_hi = lo * 0.95, hi * 0.95
-        self.trunk = m.body(TRUNK).id
-        self.imu = m.site("imu").id
-        self.feet_sites = np.array([m.site(f).id for f in FEET])
+        self.trunk = m.body(self.TRUNK_BODY).id
         self.floor = m.geom("floor").id
-        self._sens = {n: (m.sensor_adr[m.sensor(n).id], m.sensor_dim[m.sensor(n).id])
-                      for n in ["gyro", "local_linvel", "global_linvel", "global_angvel",
-                                "upvector", *[f"{f}_global_linvel" for f in FEET],
-                                *[f"{f}_floor_found" for f in FEET]]}  # fmt: skip
+        self._setup_sensors(m)
         self._nominal = dict(friction=m.geom_friction[self.floor, 0], mass=m.body_mass.copy(),
                              ipos=m.body_ipos[self.trunk].copy(), qpos0=m.qpos0.copy())  # fmt: skip
         self.payload_id = m.body("payload").id if self.payload_range or payload_frac > 0 else None
@@ -208,6 +243,16 @@ class Go1Env(gym.Env):
     def sensor(self, name: str) -> np.ndarray:
         adr, dim = self._sens[name]
         return self.data.sensordata[adr : adr + dim]
+
+    def feet_pos(self) -> np.ndarray:
+        """(4, 3) world positions of the feet."""
+        return self.data.site_xpos[self.feet_sites]
+
+    def contacts(self) -> np.ndarray:
+        return np.array([self.sensor(f"{f}_floor_found")[0] > 0 for f in FEET])
+
+    def feet_vel_xy(self) -> np.ndarray:
+        return np.stack([self.sensor(f"{f}_global_linvel")[:2] for f in FEET])
 
     def gravity(self) -> np.ndarray:
         return self.data.site_xmat[self.imu].reshape(3, 3).T @ np.array([0.0, 0.0, -1.0])
@@ -246,7 +291,7 @@ class Go1Env(gym.Env):
         m.geom_friction[self.floor, 0] = rng.uniform(0.4, 1.0)
         m.body_ipos[self.trunk] = nom["ipos"] + rng.uniform(-0.05, 0.05, 3)
         m.body_mass[:] = nom["mass"] * rng.uniform(0.9, 1.1, m.nbody)
-        m.body_mass[self.trunk] += rng.uniform(-1.0, 1.0)
+        m.body_mass[self.trunk] += rng.uniform(-self.TORSO_JITTER_KG, self.TORSO_JITTER_KG)
         m.qpos0[7:] = nom["qpos0"][7:] + rng.uniform(-0.05, 0.05, 12)
 
     def set_command(self, command) -> None:
@@ -316,13 +361,11 @@ class Go1Env(gym.Env):
         for _ in range(self.n_sub):
             mujoco.mj_step(self.model, self.data)
         self.steps += 1
-        d = self.data
-        contact = np.array([self.sensor(f"{f}_floor_found")[0] > 0 for f in FEET])
+        contact = self.contacts()
         first_contact = (self.air_time > 0) & (contact | self.last_contact)
         self.air_time += CTRL_DT
-        feet_z = d.site_xpos[self.feet_sites][:, 2] - np.array(
-            [self.ground_z(*p[:2]) for p in d.site_xpos[self.feet_sites]]
-        )
+        feet = self.feet_pos()
+        feet_z = feet[:, 2] - np.array([self.ground_z(*p[:2]) for p in feet])
         self.swing_peak = np.maximum(self.swing_peak, feet_z)
         terminated = bool(self.sensor("upvector")[2] < 0.0)
         terms = self._rewards(a, contact, first_contact, feet_z, terminated)
@@ -353,7 +396,7 @@ class Go1Env(gym.Env):
         moving = float(np.linalg.norm(cmd) > 0.01)
         q = d.qpos[7:]
         lin, gyro = self.sensor("local_linvel"), self.sensor("gyro")
-        feet_v = np.stack([self.sensor(f"{f}_global_linvel")[:2] for f in FEET])
+        feet_v = self.feet_vel_xy()
         torque = d.actuator_force
         out = q - self.soft_hi
         under = self.soft_lo - q
@@ -370,9 +413,9 @@ class Go1Env(gym.Env):
             action_rate=float(np.sum((act - self.last_act) ** 2)),
             energy=float(np.sum(np.abs(d.qvel[6:]) * np.abs(torque))),
             feet_slip=float(np.sum(np.sum(feet_v**2, axis=1) * contact)) * moving,
-            feet_clearance=float(np.sum(np.abs(feet_z - MAX_FOOT_HEIGHT)
+            feet_clearance=float(np.sum(np.abs(feet_z - self.MAX_FOOT_HEIGHT)
                                         * np.sqrt(np.linalg.norm(feet_v, axis=1)))),
-            feet_height=float(np.sum((self.swing_peak / MAX_FOOT_HEIGHT - 1) ** 2
+            feet_height=float(np.sum((self.swing_peak / self.MAX_FOOT_HEIGHT - 1) ** 2
                                      * first_contact)) * moving,
             feet_air_time=float(np.sum((self.air_time - 0.1) * first_contact)) * moving,
             dof_pos_limits=float(np.sum(np.clip(out, 0, None)) + np.sum(np.clip(under, 0, None))),
@@ -385,7 +428,7 @@ class Go1Env(gym.Env):
             self._renderer = mujoco.Renderer(self.model, *self._size)
             self._cam = mujoco.MjvCamera()
             self._cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-            self._cam.distance, self._cam.elevation, self._cam.azimuth = 1.6, -15, 120
+            self._cam.distance, self._cam.elevation, self._cam.azimuth = self.CAMERA_M, -15, 120
         self._cam.lookat[:] = self.data.xpos[self.trunk]
         self._renderer.update_scene(self.data, self._cam)
         return self._renderer.render().copy()

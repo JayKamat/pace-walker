@@ -10,7 +10,7 @@ Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
 - ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
-  ``leaper_phys``, ``go1``.
+  ``leaper_phys``, ``go1``, ``anymal_c``.
 - ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
   ``sac``, ``go1_ppo``.
 - ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
@@ -90,6 +90,27 @@ def _go1(load_frac: float = 0.0, **env_kwargs):
     env_kwargs.setdefault("noise", False)  # walks and evaluation: clean sensors, facing +x
     env_kwargs.setdefault("random_yaw", False)
     env = Go1Env(load_frac, **env_kwargs)
+    m = env.model
+    info = LeaperInfo(
+        total_mass_kg=env.robot_kg, torso_mass_kg=float(m.body_mass[env.trunk]),
+        payload_kg=load_frac * env.robot_kg, physics_dt=float(m.opt.timestep),
+        control_dt=env.dt, obs_dim=48, act_dim=12,
+        motor_nm=float(m.actuator_forcerange[:, 1].max()),
+        runway_m=runway_m(env.terrain) if env.terrain is not None else float("inf"),
+    )  # fmt: skip
+    return env, info
+
+
+@ROBOTS.register("anymal_c")
+def _anymal_c(load_frac: float = 0.0, **env_kwargs):
+    """ANYbotics ANYmal C (MuJoCo Menagerie, 45 kg); the load is a box on its back."""
+    from pace.sim.anymal import AnymalEnv
+    from pace.sim.leaper import LeaperInfo
+    from pace.sim.model import runway_m
+
+    env_kwargs.setdefault("noise", False)
+    env_kwargs.setdefault("random_yaw", False)
+    env = AnymalEnv(load_frac, **env_kwargs)
     m = env.model
     info = LeaperInfo(
         total_mass_kg=env.robot_kg, torso_mass_kg=float(m.body_mass[env.trunk]),

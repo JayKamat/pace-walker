@@ -61,11 +61,14 @@ def make_env(spec: dict) -> Go1Env:
         d = np.load(spec["window"])
         r, c = spec["patch"]
         terrain = grid_patch(d["z"], float(d["cell_m"]), r, c, spec["size_m"], site="quincy")
-    return Go1Env(terrain=terrain, payload_range=spec.get("payload_range"),
+    cls = Go1Env
+    if spec.get("robot", "go1") == "anymal_c":
+        from pace.sim.anymal import AnymalEnv as cls
+    return cls(terrain=terrain, payload_range=spec.get("payload_range"),
                   payload_frac=spec.get("payload_frac", 0.0), command=spec.get("command"),
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
-                  max_steps=spec.get("max_steps", 1000))  # fmt: skip
+                  max_steps=spec.get("max_steps", 1000), visual=False)  # fmt: skip
 
 
 class RouteTask:
@@ -114,7 +117,7 @@ def save_routes(path, tile, routes: dict) -> Path:
 
 def _privileged(env: Go1Env, obs) -> np.ndarray:
     d = env.data
-    contact = [env.sensor(f"{f}_floor_found")[0] > 0 for f in ("FR", "FL", "RR", "RL")]
+    contact = env.contacts()
     height = d.qpos[2] - env.ground_z(d.qpos[0], d.qpos[1])
     extra = [env.sensor("local_linvel"), env.payload_frac, contact, height]
     return np.hstack([obs, *extra]).astype(np.float32)
@@ -242,13 +245,14 @@ class Go1VecEnv:
             p.join(timeout=5)
 
 
-def ppo_config(steps_per_env: int, entropy: float, lr: float, init_std: float) -> dict:
+def ppo_config(steps_per_env: int, entropy: float, lr: float, init_std: float,
+               actor_norm: bool = False) -> dict:  # fmt: skip
     """rsl_rl settings: Playground-like PPO for legged robots, sized for a CPU."""
     return {
         "num_steps_per_env": steps_per_env, "save_interval": 50, "multi_gpu": None,
         "obs_groups": {"actor": ["policy"], "critic": ["policy", "critic"]},
         "actor": {"class_name": "MLPModel", "hidden_dims": [512, 256, 128],
-                  "activation": "swish", "obs_normalization": False,
+                  "activation": "swish", "obs_normalization": actor_norm,
                   "distribution_cfg": {"class_name": "GaussianDistribution",
                                        "init_std": init_std, "std_type": "log"}},
         "critic": {"class_name": "MLPModel", "hidden_dims": [512, 256, 128],
@@ -292,6 +296,10 @@ def export_actor(actor_model, pretrained, path, **meta):
             dst.bias.copy_(s.bias)
         out.out.weight[:12].copy_(linears[-1].weight)
         out.out.bias[:12].copy_(linears[-1].bias)
+        norm = getattr(actor_model, "obs_normalizer", None)
+        if hasattr(norm, "_mean"):  # trained from scratch: fold rsl_rl's normaliser in
+            out.obs_mean.copy_(norm._mean[0])
+            out.obs_inv_std.copy_(1.0 / (norm._std[0] + norm.eps))
     return save_actor(out, path, **meta)
 
 
@@ -319,13 +327,14 @@ def _eval_job(job):
     return fell, d, env.steps * env.dt
 
 
-def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, workers: int = 8):
+def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, workers: int = 8,
+             robot: str = "go1"):  # fmt: skip
     """Walk forward at 0.8 m/s from the west edge of each eval patch at each load (clean
     sensors, no randomisation); one row per load: share fallen, mean distance and speed."""
     from pace.parallel import map_jobs
 
-    jobs = [(str(ckpt), dict(window=str(window), patch=p, size_m=size_m, payload_frac=x,
-                             command=FORWARD_EVAL,
+    jobs = [(str(ckpt), dict(robot=robot, window=str(window), patch=p, size_m=size_m,
+                             payload_frac=x, command=FORWARD_EVAL,
                              randomize=False, noise=False, random_yaw=False, start="west",
                              max_steps=steps), i, steps)
             for x in loads for i, p in enumerate(patches)]  # fmt: skip
@@ -346,9 +355,10 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  eval_patches: int = 10, eval_loads=(0.0, 0.2, 0.4), seed: int = 0,
                  lr: float = 3e-4, entropy: float = 0.005, init_std: float = 0.3,
                  init: str = "pretrained", routes_file: str = "", route_share: float = 0.0,
-                 echo=print) -> list[dict]:  # fmt: skip
-    """PPO fine-tune of the pretrained Go1 policy on patches of the lidar ``window`` (``.npz``,
-    see ``quincy_tiles``); writes ``curve.csv`` (evaluations),
+                 robot: str = "go1", echo=print) -> list[dict]:  # fmt: skip
+    """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
+    ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
+    fresh network (e.g. ``robot="anymal_c"``). Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
     from rsl_rl.runners import OnPolicyRunner
@@ -358,7 +368,14 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     torch.manual_seed(seed)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    pretrained = load_actor(init)  # the starting actor ("pretrained" or a fine-tuned .pt)
+    scratch = init == "scratch"
+    if scratch:  # a fresh network; rsl_rl learns the observation scaling as it trains
+        from pace.train.go1_policy import actor_class
+
+        pretrained = actor_class()()
+        critic_warmup = 0
+    else:
+        pretrained = load_actor(init)  # the starting actor ("pretrained" or a fine-tuned .pt)
     rng = np.random.default_rng(seed)
     train_patches = quincy_tiles(window, num_envs, patch_m, seed, max_p90_deg)
     eval_set = quincy_tiles(window, eval_patches, patch_m, seed + 999, max_p90_deg)
@@ -366,12 +383,12 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     for i in range(num_envs):
         u = rng.random()
         if routes_file and u < route_share:
-            specs.append(dict(routes_file=str(routes_file), payload_range=tuple(loads),
+            specs.append(dict(robot=robot, routes_file=str(routes_file), payload_range=tuple(loads),
                               randomize=True, noise=True, random_yaw=False, start="west",
                               max_steps=1000))  # fmt: skip
             continue
         flat = u < route_share + flat_share * (1 - route_share)
-        specs.append(dict(window=str(window), patch=None if flat else train_patches[i],
+        specs.append(dict(robot=robot, window=str(window), patch=None if flat else train_patches[i],
                           size_m=patch_m,
                           payload_range=tuple(loads), randomize=True, noise=True))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
@@ -383,7 +400,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     t0 = time.perf_counter()
 
     def record(it: int, ckpt: Path):
-        evals = evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers)
+        evals = evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers,
+                         robot=robot)  # fmt: skip
         new = [{"iteration": it, "env_steps": it * num_envs * steps_per_env, **r,
                 "wall_s": round(time.perf_counter() - t0, 1)} for r in evals]  # fmt: skip
         rows.extend(new)
@@ -399,12 +417,13 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
         record(0, save_actor(pretrained, out_dir / "pretrained.pt", source=init))
         runner = OnPolicyRunner(
             env,
-            ppo_config(steps_per_env, entropy, lr, init_std),
+            ppo_config(steps_per_env, entropy, lr, init_std, actor_norm=scratch),
             log_dir=str(out_dir / "rsl_rl"),
             device="cpu",
         )
         actor = runner.alg.actor if hasattr(runner.alg, "actor") else runner.alg.get_policy()
-        load_pretrained_into(actor, pretrained)
+        if not scratch:
+            load_pretrained_into(actor, pretrained)
         if critic_warmup:  # train the fresh critic alone first
             for p in actor.parameters():
                 p.requires_grad_(False)

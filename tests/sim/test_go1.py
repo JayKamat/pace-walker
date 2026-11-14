@@ -119,3 +119,20 @@ def test_route_task_starts_on_the_route_and_steers_along_it(tmp_path):
     assert on_route
     done = task.steer()
     assert not done and env.command[0] > 0  # walks forward along the route
+
+
+def test_anymal_stands_with_payload_and_reads_its_own_sensors():
+    from pace.registry import ROBOTS
+
+    env, info = ROBOTS.get("anymal_c")(0.2)
+    try:
+        assert info.total_mass_kg == pytest.approx(45.0, abs=0.5)
+        assert env.model.body_mass.sum() == pytest.approx(1.2 * info.total_mass_kg, rel=1e-3)
+        obs, _ = env.reset(seed=0)
+        assert obs.shape == (48,)
+        for _ in range(50):
+            obs, _, term, _, _ = env.step(np.zeros(12))
+        assert not term and env.upright() > 0.95 and env.contacts().all()
+        assert np.allclose(env.gravity(), [0, 0, -1], atol=0.1)
+    finally:
+        env.close()
