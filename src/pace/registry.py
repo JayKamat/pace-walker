@@ -10,7 +10,7 @@ Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
 - ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
-  ``leaper_phys``, ``go1``, ``anymal_c``.
+  ``leaper_phys``, ``go1``, ``go1_rand``, ``anymal_c``.
 - ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
   ``sac``, ``go1_ppo``.
 - ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
@@ -89,6 +89,8 @@ def _go1(load_frac: float = 0.0, **env_kwargs):
 
     env_kwargs.setdefault("noise", False)  # walks and evaluation: clean sensors, facing +x
     env_kwargs.setdefault("random_yaw", False)
+    env_kwargs.setdefault("command", (0.8, 0.0, 0.0))  # walk forward (routes steer it)
+    env_kwargs.setdefault("rest_start", True)  # no random push at the start of a walk
     env = Go1Env(load_frac, **env_kwargs)
     m = env.model
     info = LeaperInfo(
@@ -99,6 +101,15 @@ def _go1(load_frac: float = 0.0, **env_kwargs):
         runway_m=runway_m(env.terrain) if env.terrain is not None else float("inf"),
     )  # fmt: skip
     return env, info
+
+
+@ROBOTS.register("go1_rand")
+def _go1_rand(load_frac: float = 0.0, **env_kwargs):
+    """The Go1 with Playground's physics randomisation drawn per walk (ground friction 0.4-1.0,
+    link masses +-10 %, +-1 kg on the body, centre of mass, joint offsets), so seeds differ:
+    for walk-table data where falls should be a chance, not a certainty."""
+    env_kwargs.setdefault("randomize", True)
+    return _go1(load_frac, **env_kwargs)
 
 
 @ROBOTS.register("anymal_c")

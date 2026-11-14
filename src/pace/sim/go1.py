@@ -204,9 +204,10 @@ class Go1Env(gym.Env):
                  max_steps: int = 1000, random_yaw: bool | None = None,
                  payload_range: tuple[float, float] | None = None, start: str = "west",
                  render_mode: str | None = None, width: int = 640, height: int = 360,
-                 visual: bool = True):  # fmt: skip
+                 visual: bool = True, rest_start: bool = False):  # fmt: skip
         import mujoco
 
+        self.rest_start = rest_start  # True: start at rest (walk table, routes)
         self.visual = visual  # False: no textures or visual meshes (training, evaluation)
 
         self.payload_frac, self.terrain, self.start = float(payload_frac), terrain, start
@@ -314,7 +315,8 @@ class Go1Env(gym.Env):
         yaw = rng.uniform(-3.14, 3.14) if self.random_yaw else 0.0
         qpos[3:7] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
         qpos[2] += self.ground_z(qpos[0], qpos[1]) + (0.02 if self.terrain is not None else 0)
-        qvel[:6] = rng.uniform(-0.5, 0.5, 6)
+        if not self.rest_start:  # Playground starts episodes with a random push
+            qvel[:6] = rng.uniform(-0.5, 0.5, 6)
         self.data.qpos[:], self.data.qvel[:] = qpos, qvel
         self.data.ctrl[:] = qpos[7:]
         mujoco.mj_forward(self.model, self.data)
@@ -392,7 +394,7 @@ class Go1Env(gym.Env):
         if self.terrain is None:
             return False
         x = float(self.data.qpos[0]) + start_x(self.terrain, self.start)
-        lim = self.terrain.half_m - 1.0
+        lim = self.terrain.half_m - 0.5  # 1 m of slack behind the west-edge start
         return abs(x) > lim or abs(float(self.data.qpos[1])) > lim
 
     def _rewards(self, act, contact, first_contact, feet_z, done) -> dict:

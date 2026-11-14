@@ -241,6 +241,25 @@ but not its falls, and is not an overall gain; one seed.
 - The Go1 terrain grid is 5 cm on the training patches and 25 cm on the job A corridor.
 - Scripts behind the tables and videos: `data/interim/gold/scripts/` (not in git).
 
+## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
+
+`uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
+"presets=[runs/20261114_031506_go1_finetune/go1_finetuned.pt]" steps=1000 workers=12`:
+1,440 walks (4 slopes × 3 roughness × 8 headings × 3 loads × 5 seeds) in 23 s, run
+`20261114_161536_terrain_walks`, into `site=synth` next to the Leaper's 1,440. Robot `go1_rand`
+draws Playground's physics randomisation per walk, so seeds differ. Share of walks that fell:
+
+| slope | load 0 / 20 / 40 %, Go1 fine-tuned | load 0 / 20 / 40 %, Leaper stock trot |
+|---|---|---|
+| 0° | 2 / 4 / 9 % | 0 / 2 / 2 % |
+| 2° | 3 / 6 / 15 % | 2 / 6 / 19 % |
+| 4° | 2 / 12 / 16 % | 10 / 21 / 32 % |
+| 6° | 2 / 7 / 20 % | 25 / 40 / 48 % |
+
+Go1 speed stays 0.65-0.70 m/s at every slope and load (Leaper 0.22-0.54). Go1 mechanical energy
+≈ 150 / 153 / 164 J per metre at 0 / 20 / 40 % load. 8 of 1,440 Go1 walks drifted backwards and
+were stopped at the patch edge (not falls).
+
 ## Deck numbers that drifted
 
 Listed with sources in [DECK_MAP.md](DECK_MAP.md#deck-numbers-to-update-re-run-on-jays-mac-29-oct-simulation-only):
