@@ -187,6 +187,42 @@ with the 90 % stop rule (run `20261113_222356_sac_finetune`). Last evaluation, 5
   seed has a low bar; five evaluation episodes also make the rule noisy.
 - Flat ground only. Nothing here says how SAC does on slopes or on job A.
 
+## Go1 + PPO walker on real terrain (PRELIMINARY, simulation only)
+
+Robot `go1`: the Unitree Go1 model from MuJoCo Menagerie (12.7 kg, 23.7 / 35.6 N·m motors)
+with a payload box of 0-40 % of body mass (up to 5.1 kg). Walker `go1_ppo`: MuJoCo
+Playground's Go1 joystick policy (trained with PPO on GPU by Google DeepMind; flat and rough
+ground, ±1 kg), converted from ONNX to PyTorch (outputs match to 3e-6). Fine-tuned on the Mac
+with rsl_rl PPO: 256 robots on 14 cores, 2,000 iterations (≈ 12 M steps) in 9.5 min, on
+Quincy patches (20 m, 90th-percentile slope ≤ 30°) and 25 % flat ground, payload drawn per
+episode, Playground's physics randomisation. Run `20261114_031506_go1_finetune`, one seed.
+
+What the pretrained policy carries (20 s at 0.8 m/s, 3 seeds): on flat ground 0-100 % load
+with no falls (16.2 → 14.5 m); on a Quincy patch it fell in 2 of 3 runs even unloaded and
+within 2-5 m at 40 %. Terrain is the limit; load makes it fail sooner.
+
+Held-out Quincy patches (40 patches not used in training, 20 s at 0.8 m/s, clean sensors):
+
+| load | fell, pretrained | fell, fine-tuned | distance, pretrained | distance, fine-tuned |
+|---|---|---|---|---|
+| 0 % | 30 % | 15 % | 11.0 m | 12.3 m |
+| 20 % | 43 % | 15 % | 10.2 m | 13.4 m |
+| 40 % | 70 % | 23 % | 7.3 m | 11.9 m |
+
+Job A (stand-in planner, ILLUSTRATIVE risk; 3 loads × 3 seeds per row; Go1 steered with
+turn-rate commands, same stand-up rules as the Leaper table):
+
+| route | walker | time to goal | falls | stalls | unaided |
+|---|---|---|---|---|---|
+| least cost | Go1 pretrained | 7.7 min | 1.4 | 0 | 99 % |
+| least cost | Go1 fine-tuned | 7.9 min | 0 | 0 | 100 % |
+| shortest | Go1 pretrained | 10.5 min | 16.9 | 8.3 | 86 % |
+| shortest | Go1 fine-tuned | 9.8 min | 12.7 | 6.2 | 90 % |
+
+- One training seed so far; the 12-patch evaluation during training is noisy (±20 points).
+- The Go1 terrain grid is 5 cm on the training patches and 25 cm on the job A corridor.
+- Scripts behind the tables and videos: `data/interim/gold/scripts/` (not in git).
+
 ## Deck numbers that drifted
 
 Listed with sources in [DECK_MAP.md](DECK_MAP.md#deck-numbers-to-update-re-run-on-jays-mac-29-oct-simulation-only):
