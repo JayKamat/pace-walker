@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pace.config import (
     GaitCheckConfig,
+    Go1FinetuneConfig,
     JobRoutesConfig,
     SacFinetuneConfig,
     SacTrainConfig,
@@ -291,7 +292,41 @@ def run_sac_finetune(cfg: SacFinetuneConfig, echo=print) -> dict:
     return _finish_curve(run, rows, title, time.perf_counter() - t0, echo, base_run=base.name)
 
 
+def run_go1_finetune(cfg: Go1FinetuneConfig, echo=print) -> dict:
+    import pandas as pd
+
+    from pace.play import fetch_quincy_window
+    from pace.train.go1_ppo import finetune_go1
+
+    window = fetch_quincy_window()  # hack: stand-in until pace.terrain.lidar.read_window (Henry)
+    run = start_run("go1_finetune", to_dict(cfg), seeds=[cfg.seed])
+    log.info("go1 finetune -> %s", run)
+    t0 = time.perf_counter()
+    kw = {k: v for k, v in to_dict(cfg).items()}
+    rows = finetune_go1(run, window, echo=echo, **kw)
+    df = pd.DataFrame(rows)
+    first, last = df[df.iteration == 0], df[df.iteration == df.iteration.max()]
+    lines = ["# Go1 PPO fine-tune on Quincy patches with payload", "",
+             "Simulation only, PRELIMINARY. Held-out Quincy patches (not used in training), "
+             "forward command 0.8 m/s, 20 s, clean sensors.", "",
+             "| load | fell before | fell after | distance before (m) | distance after (m) |",
+             "|---|---|---|---|---|"]  # fmt: skip
+    for (_, a), (_, b) in zip(first.iterrows(), last.iterrows(), strict=True):
+        lines.append(
+            f"| {100 * a.load:.0f} % | {100 * a.fell_frac:.0f} % | "
+            f"{100 * b.fell_frac:.0f} % | {a.distance_m:.1f} | {b.distance_m:.1f} |"
+        )
+    (run / "summary.md").write_text("\n".join(lines) + "\n")
+    echo("\n".join(lines))
+    outputs = {"curve": run / "curve.csv", "summary_md": run / "summary.md",
+               "walker": run / "go1_finetuned.pt"}  # fmt: skip
+    finish_run(run, outputs, train_seconds=round(time.perf_counter() - t0, 1))
+    echo(f"Results in {run}  (simulation only)")
+    return {"run": run, **outputs}
+
+
 RUNNERS = {
+    "go1_finetune": run_go1_finetune,
     "sac_train": run_sac_train,
     "sac_finetune": run_sac_finetune,
     "job_routes": run_job_routes,

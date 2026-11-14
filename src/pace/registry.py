@@ -9,12 +9,12 @@
 Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the bottom of
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
-| Registry | Factory signature | Built-in |
-|---|---|---|
-| ``ROBOTS``    | ``(load_frac=0.0, **env_kwargs) -> (env, info)`` | ``leaper``, ``leaper_phys`` |
-| ``WALKERS``   | ``(env, setting) -> Walker`` (``pace.core.protocols``) | ``cpg``, ``sac`` |
-| ``TERRAINS``  | ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor) | ``flat`` |
-| ``PLANNERS``  | ``(**kwargs) -> Planner`` | none yet |
+- ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
+  ``leaper_phys``, ``go1``.
+- ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
+  ``sac``, ``go1_ppo``.
+- ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
+- ``PLANNERS``: ``(**kwargs) -> Planner``; none yet.
 """
 
 from __future__ import annotations
@@ -80,6 +80,27 @@ def _leaper_phys(load_frac: float = 0.0, **env_kwargs):
     return make_env(load_frac, scale=PhysScale(), **env_kwargs)
 
 
+@ROBOTS.register("go1")
+def _go1(load_frac: float = 0.0, **env_kwargs):
+    """Unitree Go1 (MuJoCo Menagerie model, Playground task); the load is a box on its back."""
+    from pace.sim.go1 import Go1Env
+    from pace.sim.leaper import LeaperInfo
+    from pace.sim.model import runway_m
+
+    env_kwargs.setdefault("noise", False)  # walks and evaluation: clean sensors, facing +x
+    env_kwargs.setdefault("random_yaw", False)
+    env = Go1Env(load_frac, **env_kwargs)
+    m = env.model
+    info = LeaperInfo(
+        total_mass_kg=env.robot_kg, torso_mass_kg=float(m.body_mass[env.trunk]),
+        payload_kg=load_frac * env.robot_kg, physics_dt=float(m.opt.timestep),
+        control_dt=env.dt, obs_dim=48, act_dim=12,
+        motor_nm=float(m.actuator_forcerange[:, 1].max()),
+        runway_m=runway_m(env.terrain) if env.terrain is not None else float("inf"),
+    )  # fmt: skip
+    return env, info
+
+
 @WALKERS.register("cpg")
 def _cpg(env, setting: str = "medium"):
     """ARC-RL's hand-made CPG trot; ``setting`` is the preset (slow, medium, fast)."""
@@ -94,6 +115,14 @@ def _sac(env, setting: str):
     from pace.train.sac import SacWalker
 
     return SacWalker(env, setting)
+
+
+@WALKERS.register("go1_ppo")
+def _go1_ppo(env, setting: str = "pretrained"):
+    """Go1 policy: ``pretrained`` (Playground's PPO policy) or a fine-tuned ``.pt`` file."""
+    from pace.train.go1_policy import Go1Walker
+
+    return Go1Walker(env, setting)
 
 
 @TERRAINS.register("flat")

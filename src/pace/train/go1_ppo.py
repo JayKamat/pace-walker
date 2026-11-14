@@ -1,0 +1,352 @@
+"""Fine-tune the Go1 walking policy with PPO on real terrain and payload (CPU, many robots at once).
+
+Concept: *PPO* (proximal policy optimisation) is the standard method for training legged-robot
+policies. Many robots walk in parallel; after every short batch of steps, the policy is nudged
+toward actions that did better than expected, but only a little (the "proximal" clip), so
+learning stays stable. We use ``rsl_rl``, the PPO library from ETH Zurich's legged-robotics lab
+that MuJoCo Playground also uses. *Fine-tuning*: instead of learning from nothing, the actor
+starts as Playground's trained Go1 policy (``pace.train.go1_policy``), and training continues
+on Quincy lidar patches with a payload drawn per episode. A fresh critic is first trained
+alone for a few iterations (actor frozen) so the first policy updates are not driven by a
+random value estimate.
+
+The actor sees the same 48 numbers as the pretrained policy; the critic also sees the
+payload, foot contacts and the true body velocity (it is only used in training). Actions pass
+through ``tanh`` in the environment, matching the pretrained policy. Simulation only.
+"""
+
+from __future__ import annotations
+
+import csv
+import multiprocessing as mp
+import time
+from pathlib import Path
+
+import numpy as np
+
+from pace.sim.go1 import Go1Env
+
+FORWARD_EVAL = (0.8, 0.0, 0.0)  # m/s forward, the evaluation command
+EVAL_FIELDS = ("iteration", "env_steps", "load", "fell_frac", "distance_m", "speed_mps",
+               "wall_s")  # fmt: skip
+
+
+def quincy_tiles(window, n: int, size_m: float, seed: int, max_p90_deg: float = 30.0):
+    """``n`` random square patches of a lidar window (``.npz`` with ``z`` and ``cell_m``, row 0
+    = north), as row/col of their NW corner in meters, keeping those whose 90th-percentile
+    slope is at most ``max_p90_deg``. At Quincy about a third of random 20 m patches are
+    steeper than 25 deg and 15 % hold the quarry's cliffs."""
+    d = np.load(window)
+    z, c = d["z"], float(d["cell_m"])
+    gy, gx = np.gradient(z, c)
+    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+    rng = np.random.default_rng(seed)
+    hi, k = int(z.shape[0] * c - size_m) - 1, int(round(size_m / c))
+    out = []
+    while len(out) < n:
+        r, col = (int(v) for v in rng.integers(0, hi, 2))
+        rr, cc = int(r / c), int(col / c)
+        if np.percentile(slope[rr : rr + k, cc : cc + k], 90) <= max_p90_deg:
+            out.append((r, col))
+    return out
+
+
+def make_env(spec: dict) -> Go1Env:
+    terrain = None
+    if spec.get("patch") is not None:
+        from pace.sim.heightfield import grid_patch
+
+        d = np.load(spec["window"])
+        r, c = spec["patch"]
+        terrain = grid_patch(d["z"], float(d["cell_m"]), r, c, spec["size_m"], site="quincy")
+    return Go1Env(terrain=terrain, payload_range=spec.get("payload_range"),
+                  payload_frac=spec.get("payload_frac", 0.0), command=spec.get("command"),
+                  randomize=spec.get("randomize", True), noise=spec.get("noise", True),
+                  random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
+                  max_steps=spec.get("max_steps", 1000))  # fmt: skip
+
+
+def _privileged(env: Go1Env, obs) -> np.ndarray:
+    d = env.data
+    contact = [env.sensor(f"{f}_floor_found")[0] > 0 for f in ("FR", "FL", "RR", "RL")]
+    height = d.qpos[2] - env.ground_z(d.qpos[0], d.qpos[1])
+    extra = [env.sensor("local_linvel"), env.payload_frac, contact, height]
+    return np.hstack([obs, *extra]).astype(np.float32)
+
+
+def _worker(conn, specs, seed):
+    import torch
+
+    torch.set_num_threads(1)
+    envs = [make_env(s) for s in specs]
+    obs = [e.reset(seed=seed + i)[0] for i, e in enumerate(envs)]
+    while True:
+        cmd, data = conn.recv()
+        if cmd == "obs":
+            conn.send(
+                (
+                    np.stack(obs),
+                    np.stack([_privileged(e, o) for e, o in zip(envs, obs, strict=True)]),
+                )
+            )
+        elif cmd == "step":
+            out = []
+            for i, (e, a) in enumerate(zip(envs, data, strict=True)):
+                o, r, term, trunc, info = e.step(np.tanh(a))
+                ep = None
+                if term or trunc:
+                    ep = (bool(term), e.payload_frac, e.steps)
+                    o, _ = e.reset()
+                obs[i] = o
+                out.append((o, _privileged(e, o), r, term, trunc, ep))
+            conn.send(out)
+        elif cmd == "close":
+            for e in envs:
+                e.close()
+            conn.close()
+            return
+
+
+class Go1VecEnv:
+    """``rsl_rl``'s VecEnv over Go1 envs spread across worker processes (CPU)."""
+
+    def __init__(self, specs: list[dict], workers: int, obs_mean, obs_inv_std, seed: int = 0):
+        import torch
+
+        self.torch = torch
+        self.num_envs, self.num_actions = len(specs), 12
+        self.max_episode_length = max(s.get("max_steps", 1000) for s in specs)
+        self.episode_length_buf = torch.zeros(self.num_envs, dtype=torch.long)
+        self.device, self.cfg = "cpu", {}
+        self.mean, self.inv_std = np.asarray(obs_mean), np.asarray(obs_inv_std)
+        ctx = mp.get_context("spawn")
+        chunks = np.array_split(np.arange(self.num_envs), workers)
+        self.chunks = [c for c in chunks if len(c)]
+        self.conns, self.procs = [], []
+        for k, idx in enumerate(self.chunks):
+            a, b = ctx.Pipe()
+            p = ctx.Process(target=_worker, args=(b, [specs[i] for i in idx], seed + 1000 * k),
+                            daemon=True)  # fmt: skip
+            p.start()
+            self.conns.append(a)
+            self.procs.append(p)
+        self.falls = self.episodes = 0
+
+    def _pack(self, actor, critic):
+        from tensordict import TensorDict
+
+        t = self.torch
+        actor = (np.asarray(actor) - self.mean) * self.inv_std
+        return TensorDict({"policy": t.as_tensor(actor, dtype=t.float32),
+                           "critic": t.as_tensor(np.asarray(critic), dtype=t.float32)},
+                          batch_size=[self.num_envs])  # fmt: skip
+
+    def get_observations(self):
+        for c in self.conns:
+            c.send(("obs", None))
+        parts = [c.recv() for c in self.conns]
+        return self._pack(np.vstack([p[0] for p in parts]), np.vstack([p[1] for p in parts]))
+
+    def step(self, actions):
+        t = self.torch
+        acts = actions.detach().cpu().numpy()
+        for c, idx in zip(self.conns, self.chunks, strict=True):
+            c.send(("step", acts[idx]))
+        rows = [r for c in self.conns for r in c.recv()]
+        obs = np.stack([r[0] for r in rows])
+        priv = np.stack([r[1] for r in rows])
+        rew = t.as_tensor([r[2] for r in rows], dtype=t.float32)
+        term = np.array([r[3] for r in rows])
+        trunc = np.array([r[4] for r in rows])
+        done = term | trunc
+        self.episode_length_buf += 1
+        self.episode_length_buf[t.as_tensor(done)] = 0
+        eps = [r[5] for r in rows if r[5] is not None]
+        self.episodes += len(eps)
+        self.falls += sum(e[0] for e in eps)
+        extras = {"time_outs": t.as_tensor(trunc & ~term), "log": {}}
+        if eps:
+            extras["log"]["/episode/fell"] = float(np.mean([e[0] for e in eps]))
+            extras["log"]["/episode/payload"] = float(np.mean([e[1] for e in eps]))
+        return self._pack(obs, priv), rew, t.as_tensor(done, dtype=t.long), extras
+
+    def close(self):
+        for c in self.conns:
+            c.send(("close", None))
+        for p in self.procs:
+            p.join(timeout=5)
+
+
+def ppo_config(steps_per_env: int, entropy: float, lr: float, init_std: float) -> dict:
+    """rsl_rl settings: Playground-like PPO for legged robots, sized for a CPU."""
+    return {
+        "num_steps_per_env": steps_per_env, "save_interval": 50, "multi_gpu": None,
+        "obs_groups": {"actor": ["policy"], "critic": ["policy", "critic"]},
+        "actor": {"class_name": "MLPModel", "hidden_dims": [512, 256, 128],
+                  "activation": "swish", "obs_normalization": False,
+                  "distribution_cfg": {"class_name": "GaussianDistribution",
+                                       "init_std": init_std, "std_type": "log"}},
+        "critic": {"class_name": "MLPModel", "hidden_dims": [512, 256, 128],
+                   "activation": "swish", "obs_normalization": True},
+        "algorithm": {"class_name": "PPO", "num_learning_epochs": 4, "num_mini_batches": 4,
+                      "clip_param": 0.2, "gamma": 0.97, "lam": 0.95, "value_loss_coef": 1.0,
+                      "entropy_coef": entropy, "learning_rate": lr, "max_grad_norm": 1.0,
+                      "schedule": "adaptive", "desired_kl": 0.01},
+        "logger": "tensorboard",
+    }  # fmt: skip
+
+
+def load_pretrained_into(actor_model, pretrained) -> None:
+    """Copy the pretrained Go1 actor into rsl_rl's actor MLP (hidden layers and the 12 action
+    outputs; rsl_rl keeps its own exploration noise)."""
+    import torch
+
+    linears = [m for m in actor_model.mlp if isinstance(m, torch.nn.Linear)]
+    src = [*pretrained.hidden, pretrained.out]
+    with torch.no_grad():
+        for dst, s in zip(linears[:-1], src[:-1], strict=True):
+            dst.weight.copy_(s.weight)
+            dst.bias.copy_(s.bias)
+        linears[-1].weight.copy_(src[-1].weight[:12])
+        linears[-1].bias.copy_(src[-1].bias[:12])
+
+
+def export_actor(actor_model, pretrained, path, **meta):
+    """Save the rsl_rl actor back as a ``Go1Actor`` checkpoint (``go1_ppo:<path>`` walker)."""
+    import copy
+
+    import torch
+
+    from pace.train.go1_policy import save_actor
+
+    out = copy.deepcopy(pretrained)
+    linears = [m for m in actor_model.mlp if isinstance(m, torch.nn.Linear)]
+    with torch.no_grad():
+        for dst, s in zip([*out.hidden], linears[:-1], strict=True):
+            dst.weight.copy_(s.weight)
+            dst.bias.copy_(s.bias)
+        out.out.weight[:12].copy_(linears[-1].weight)
+        out.out.bias[:12].copy_(linears[-1].bias)
+    return save_actor(out, path, **meta)
+
+
+def _eval_job(job):
+    import torch
+
+    from pace.train.go1_policy import load_actor
+
+    torch.set_num_threads(1)
+    ckpt, spec, seed, steps = job
+    env = make_env(spec)
+    actor = load_actor(ckpt).eval()
+    env.reset(seed=seed)
+    x0 = float(env.data.qpos[0])
+    fell = False
+    for _ in range(steps):
+        with torch.no_grad():
+            a = actor.act(torch.as_tensor(env.observation()).unsqueeze(0))[0].numpy()
+        _, _, term, trunc, _ = env.step(a)
+        if term or trunc:
+            fell = bool(term)
+            break
+    d = float(env.data.qpos[0]) - x0
+    env.close()
+    return fell, d, env.steps * env.dt
+
+
+def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, workers: int = 8):
+    """Walk forward at 0.8 m/s from the west edge of each eval patch at each load (clean
+    sensors, no randomisation); one row per load: share fallen, mean distance and speed."""
+    from pace.parallel import map_jobs
+
+    jobs = [(str(ckpt), dict(window=str(window), patch=p, size_m=size_m, payload_frac=x,
+                             command=FORWARD_EVAL,
+                             randomize=False, noise=False, random_yaw=False, start="west",
+                             max_steps=steps), i, steps)
+            for x in loads for i, p in enumerate(patches)]  # fmt: skip
+    res = map_jobs(_eval_job, jobs, workers)
+    rows = []
+    for k, x in enumerate(loads):
+        r = res[k * len(patches) : (k + 1) * len(patches)]
+        rows.append({"load": x, "fell_frac": float(np.mean([f for f, _, _ in r])),
+                     "distance_m": float(np.mean([d for _, d, _ in r])),
+                     "speed_mps": float(np.mean([d / t for _, d, t in r]))})  # fmt: skip
+    return rows
+
+
+def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, workers: int = 14,
+                 steps_per_env: int = 24, loads=(0.0, 0.4), flat_share: float = 0.25,
+                 patch_m: float = 20.0, max_p90_deg: float = 30.0, critic_warmup: int = 20,
+                 eval_every: int = 50,
+                 eval_patches: int = 10, eval_loads=(0.0, 0.2, 0.4), seed: int = 0,
+                 lr: float = 3e-4, entropy: float = 0.005, init_std: float = 0.3,
+                 echo=print) -> list[dict]:  # fmt: skip
+    """PPO fine-tune of the pretrained Go1 policy on patches of the lidar ``window`` (``.npz``,
+    see ``quincy_tiles``); writes ``curve.csv`` (evaluations),
+    ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
+    import torch
+    from rsl_rl.runners import OnPolicyRunner
+
+    from pace.train.go1_policy import load_actor
+
+    torch.manual_seed(seed)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pretrained = load_actor("pretrained")
+    rng = np.random.default_rng(seed)
+    train_patches = quincy_tiles(window, num_envs, patch_m, seed, max_p90_deg)
+    eval_set = quincy_tiles(window, eval_patches, patch_m, seed + 999, max_p90_deg)
+    specs = []
+    for i in range(num_envs):
+        flat = rng.random() < flat_share
+        specs.append(dict(window=str(window), patch=None if flat else train_patches[i],
+                          size_m=patch_m,
+                          payload_range=tuple(loads), randomize=True, noise=True))  # fmt: skip
+    env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
+                    seed)  # fmt: skip
+    rows: list[dict] = []
+    curve = out_dir / "curve.csv"
+    with open(curve, "w", newline="") as f:
+        csv.DictWriter(f, EVAL_FIELDS).writeheader()
+    t0 = time.perf_counter()
+
+    def record(it: int, ckpt: Path):
+        evals = evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers)
+        new = [{"iteration": it, "env_steps": it * num_envs * steps_per_env, **r,
+                "wall_s": round(time.perf_counter() - t0, 1)} for r in evals]  # fmt: skip
+        rows.extend(new)
+        with open(curve, "a", newline="") as f:
+            csv.DictWriter(f, EVAL_FIELDS).writerows(new)
+        parts = [f"{100 * r['load']:.0f}%: fell {100 * r['fell_frac']:.0f}% "
+                 f"{r['distance_m']:.1f} m" for r in new]  # fmt: skip
+        echo(" | ".join(parts) + f"  (iteration {it})")
+
+    try:
+        from pace.train.go1_policy import save_actor
+
+        record(0, save_actor(pretrained, out_dir / "pretrained.pt", source="playground"))
+        runner = OnPolicyRunner(
+            env,
+            ppo_config(steps_per_env, entropy, lr, init_std),
+            log_dir=str(out_dir / "rsl_rl"),
+            device="cpu",
+        )
+        actor = runner.alg.actor if hasattr(runner.alg, "actor") else runner.alg.get_policy()
+        load_pretrained_into(actor, pretrained)
+        if critic_warmup:  # train the fresh critic alone first
+            for p in actor.parameters():
+                p.requires_grad_(False)
+            runner.learn(critic_warmup)
+            for p in actor.parameters():
+                p.requires_grad_(True)
+        done = 0
+        while done < iterations:
+            n = min(eval_every, iterations - done)
+            runner.learn(n)
+            done += n
+            ckpt = export_actor(actor, pretrained, out_dir / "go1_finetuned.pt",
+                                iteration=done, loads=list(loads))  # fmt: skip
+            record(done, ckpt)
+    finally:
+        env.close()
+    return rows

@@ -193,7 +193,45 @@ class SacFinetuneConfig:
             raise ValueError("need 0 < stop_frac <= 1, unloaded_every >= 2, start_steps >= 0")
 
 
+@dataclass
+class Go1FinetuneConfig:
+    """``pace run configs/experiments/go1_finetune.yaml``: PPO fine-tune of Playground's Go1
+    policy on Quincy lidar patches with a payload drawn per episode (``pace.train.go1_ppo``)."""
+
+    iterations: int = 2000
+    num_envs: int = 256  # robots simulated side by side
+    workers: int = 14  # processes that step them
+    steps_per_env: int = 24  # steps per robot between updates
+    loads: list[float] = field(default_factory=lambda: [0.0, 0.4])  # payload range per episode
+    flat_share: float = 0.25  # share of robots on flat ground (the rest on Quincy patches)
+    patch_m: float = 20.0
+    max_p90_deg: float = 30.0  # skip patches steeper than this (quarry cliffs)
+    critic_warmup: int = 30
+    eval_every: int = 100
+    eval_patches: int = 12
+    eval_loads: list[float] = field(default_factory=lambda: [0.0, 0.2, 0.4])
+    seed: int = 0
+    lr: float = 3e-4
+    entropy: float = 0.005
+    init_std: float = 0.3
+
+    def validate(self) -> None:
+        _check_loads(self.loads)
+        _check_loads(self.eval_loads)
+        if len(self.loads) != 2 or self.loads[0] > self.loads[1]:
+            raise ValueError("loads must be [low, high]")
+        if min(self.iterations, self.num_envs, self.workers, self.steps_per_env,
+               self.eval_every, self.eval_patches) < 1:  # fmt: skip
+            raise ValueError(
+                "iterations, num_envs, workers, steps_per_env, eval_every and "
+                "eval_patches must be >= 1"
+            )
+        if not 0 <= self.flat_share <= 1:
+            raise ValueError("flat_share must be within 0-1")
+
+
 EXPERIMENTS: dict[str, type] = {
+    "go1_finetune": Go1FinetuneConfig,
     "sac_train": SacTrainConfig,
     "sac_finetune": SacFinetuneConfig,
     "job_routes": JobRoutesConfig,

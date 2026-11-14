@@ -38,3 +38,13 @@ def test_summarize_curve_takes_the_last_evaluation_per_seed():
     ]
     out = summarize_curve(rows)
     assert out.eval_return.tolist() == [4.0] and out.seeds.tolist() == [2]
+
+
+def test_go1_finetune_defaults_and_checks():
+    from pace.config import Go1FinetuneConfig
+
+    cfg = from_dict(Go1FinetuneConfig, {})
+    assert cfg.loads == [0.0, 0.4] and cfg.eval_loads == [0.0, 0.2, 0.4]
+    for bad in ({"loads": [0.4, 0.0]}, {"loads": [0.0]}, {"flat_share": 2}, {"workers": 0}):
+        with pytest.raises(ValueError):
+            from_dict(Go1FinetuneConfig, bad)

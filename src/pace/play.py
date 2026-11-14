@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import queue
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -855,6 +856,85 @@ def follow_route(
         }
     finally:
         s.close()
+
+
+GO1_SPEED_MPS = 0.8  # forward command while following a route
+GO1_TURN_GAIN, GO1_TURN_MAX = 2.0, 1.2  # turn rate = gain x heading error, rad/s
+GO1_FALL_UPRIGHT = 0.3  # trunk tipped past ~70 degrees counts as a fall
+
+
+def follow_route_go1(
+    job: str = "A",
+    route: str = "least_cost",
+    load_frac: float = 0.0,
+    seed: int = 0,
+    policy: str = "pretrained",
+    max_steps: int = 300_000,
+    video: list | None = None,
+) -> dict:
+    """``follow_route`` for the Go1: the policy is steered with turn-rate commands toward the
+    route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
+    ``pretrained`` or a fine-tuned ``.pt`` file; ``video`` collects frames if a list."""
+    from pace.registry import ROBOTS, WALKERS
+
+    tile, xy, info = quincy_job(job, route)
+    env, _ = ROBOTS.get("go1")(load_frac, terrain=tile, max_steps=10**9)
+    walker = WALKERS.get("go1_ppo")(env, policy)
+    follower = RouteFollower(xy)
+    dt = env.dt
+    env.reset(seed=seed)
+    falls = stalls = k = 0
+    walked = assisted = 0.0
+    stall_i, stall_t = 0, 0.0
+
+    def stand_up():
+        nonlocal assisted, stall_i, stall_t
+        before = float(follower.s[follower.i])
+        p = follower.restart_point()
+        assisted += float(follower.s[follower.i]) - before
+        env.place(float(p[0]), float(p[1]), follower.target_yaw(p))
+        stall_i, stall_t = follower.i, 0.0
+
+    try:
+        while k < max_steps:
+            target = follower.target_yaw(env.data.qpos[:2])
+            if follower.done:
+                break
+            if follower.i != stall_i:
+                stall_i, stall_t = follower.i, 0.0
+            stall_t += dt
+            if stall_t >= STALL_S:
+                stalls += 1
+                stand_up()
+            err = wrap_angle(target - torso_yaw(env.data))
+            turn = float(np.clip(GO1_TURN_GAIN * err, -GO1_TURN_MAX, GO1_TURN_MAX))
+            env.set_command((GO1_SPEED_MPS * max(0.2, math.cos(err)), 0.0, turn))
+            before = env.data.qpos[:2].copy()
+            env.step(walker.act())
+            k += 1
+            walked += float(np.linalg.norm(env.data.qpos[:2] - before))
+            if video is not None and k % 4 == 0:
+                video.append(env.render())
+            if env.upright() < GO1_FALL_UPRIGHT:
+                falls += 1
+                if video is not None:
+                    video.extend([env.render()] * 10)
+                stand_up()
+        length = follower.length_m
+        return {
+            "job": job, "route": route, "gait": f"go1_{Path(policy).stem}",
+            "load_frac": float(load_frac), "seed": int(seed), "reached": bool(follower.done),
+            "time_min": round(k * dt / 60, 2), "falls": falls, "stalls": stalls,
+            "route_m": round(length, 1), "walked_m": round(walked, 1),
+            "assisted_m": round(assisted, 1), "unaided_frac": round(1 - assisted / length, 3),
+            "plan_p_fall": round(float(info["p_fall"]), 4),
+        }  # fmt: skip
+    finally:
+        env.close()
+
+
+def _follow_route_go1_job(job: tuple) -> dict:
+    return follow_route_go1(*job)
 
 
 def _follow_route_job(job: tuple) -> dict:

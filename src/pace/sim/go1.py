@@ -1,0 +1,380 @@
+"""Unitree Go1 in MuJoCo with a payload box and PACE terrain (robot ``go1``).
+
+Concept: the Go1 is a real 12.7 kg quadruped with published masses and motor limits, so a
+payload and the energy it costs are physically meaningful (unlike the scaled Leaper). Its model
+comes from MuJoCo Menagerie and its walking task from MuJoCo Playground (Google DeepMind), both
+fetched at pinned commits into ``data/external`` (``fetch_go1_assets``). ``Go1Env`` reproduces
+Playground's Go1 joystick task (same sensors, action scaling, rewards and command sampling)
+in plain CPU MuJoCo, and adds what PACE needs: a payload box of ``payload_frac`` x body mass
+and a ``HeightTile`` (e.g. a Quincy lidar patch) as the ground.
+
+Observation (48): body velocity (3), gyro (3), gravity in the body frame (3), joint angles
+minus the standing pose (12), joint speeds (12), last action (12), command (3: forward m/s,
+sideways m/s, turn rate rad/s). Action (12): joint targets = standing pose + 0.5 x action.
+Control at 50 Hz (5 physics steps of 4 ms). Simulation only.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import gymnasium as gym
+import numpy as np
+
+from pace.paths import DATA
+from pace.sim.heightfield import HeightTile
+
+EXTERNAL = DATA / "external"
+PLAYGROUND_URL = "https://github.com/google-deepmind/mujoco_playground.git"
+PLAYGROUND_SHA = "fa0f150cb82b350a6cbca8f4f56d25e2c9b3e93a"
+MENAGERIE_URL = "https://github.com/google-deepmind/mujoco_menagerie.git"
+MENAGERIE_SHA = "1b86ece576591213e2b666ebf59508454200ca97"  # the commit Playground pins
+GO1_TASK = "rss2025/mujoco_playground/_src/locomotion/go1/xmls"
+GO1_ONNX = "rss2025/mujoco_playground/experimental/sim2sim/onnx/go1_policy.onnx"
+
+CTRL_DT, SIM_DT = 0.02, 0.004
+ACTION_SCALE = 0.5
+KP, KD = 35.0, 0.5
+FEET = ("FR", "FL", "RR", "RL")
+TRUNK = "trunk"
+PAYLOAD_SIZE_M = (0.10, 0.07, 0.04)  # half sizes of the box strapped on the back
+PAYLOAD_POS_M = (0.0, 0.0, 0.09)
+START_MARGIN_M = 1.5
+# Playground's Go1 joystick reward weights (multiplied by the control step, clipped at 0)
+REWARD_SCALES = dict(
+    tracking_lin_vel=1.0, tracking_ang_vel=0.5, lin_vel_z=-0.5, ang_vel_xy=-0.05,
+    orientation=-5.0, dof_pos_limits=-1.0, pose=0.5, termination=-1.0, stand_still=-1.0,
+    torques=-0.0002, action_rate=-0.01, energy=-0.001, feet_clearance=-2.0, feet_height=-0.2,
+    feet_slip=-0.1, feet_air_time=0.1,
+)  # fmt: skip
+TRACKING_SIGMA, MAX_FOOT_HEIGHT = 0.25, 0.1
+CMD_MAX = np.array([1.5, 0.8, 1.2])  # command amplitude: forward, sideways, turn
+CMD_KEEP = np.array([0.9, 0.25, 0.5])  # chance a new command keeps that component non-zero
+NOISE = dict(linvel=0.1, gyro=0.2, gravity=0.05, joint_pos=0.03, joint_vel=1.5)
+
+
+def _sparse_clone(url: str, sha: str, dest: Path, paths: list[str]) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    run = lambda *a, **k: subprocess.run(a, check=True, capture_output=True, **k)  # noqa: E731
+    run("git", "clone", "--filter=blob:none", "--no-checkout", "--sparse", url, str(dest))
+    run("git", "-C", str(dest), "sparse-checkout", "set", *paths)
+    run("git", "-C", str(dest), "checkout", sha)
+
+
+def fetch_go1_assets(root: Path | None = None) -> tuple[Path, Path]:
+    """Download (once) the Playground Go1 task and the Menagerie Go1 model; returns
+    (playground dir, menagerie Go1 dir). Both are Apache-2.0 / BSD-3 licensed."""
+    root = Path(root or EXTERNAL)
+    pg, men = root / "mujoco_playground", root / "mujoco_menagerie"
+    if not (pg / GO1_TASK).exists():
+        _sparse_clone(PLAYGROUND_URL, PLAYGROUND_SHA, pg,
+                      [GO1_TASK, Path(GO1_ONNX).parent.as_posix()])  # fmt: skip
+    if not (men / "unitree_go1" / "assets").exists():
+        _sparse_clone(MENAGERIE_URL, MENAGERIE_SHA, men, ["unitree_go1"])
+    return pg, men / "unitree_go1"
+
+
+def pretrained_onnx() -> Path:
+    """Playground's Go1 joystick policy, trained with PPO (flat and rough ground, +-1 kg)."""
+    return fetch_go1_assets()[0] / GO1_ONNX
+
+
+def body_mass_kg() -> float:
+    return float(build_model().body_mass.sum())
+
+
+def start_x(terrain: HeightTile, start: str = "west") -> float:
+    """Where on the patch (meters east of its centre) the robot starts: ``START_MARGIN_M`` in
+    from the west edge (walks and routes), or the centre (training, commands in any direction)."""
+    return 0.0 if start == "center" else -terrain.half_m + START_MARGIN_M
+
+
+def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
+                start: str = "west", payload_body: bool = False):  # fmt: skip
+    """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
+    starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
+    always adds the box so its mass can be changed per episode)."""
+    import mujoco
+
+    pg, men = fetch_go1_assets()
+    xmls = pg / GO1_TASK
+    scene = "scene_mjx_feetonly_flat_terrain.xml" if terrain is None else (
+        "scene_mjx_feetonly_rough_terrain.xml")  # fmt: skip
+    spec = mujoco.MjSpec.from_file(str(xmls / scene))
+    spec.meshdir = str(men / "assets")
+    for a in [*spec.textures, *spec.hfields]:  # scene files sit next to the scene
+        if a.file.startswith("assets/"):
+            a.file = str(xmls / a.file)
+    robot_kg = sum(b.mass for b in spec.bodies)
+    if terrain is not None:
+        h = spec.hfields[0]
+        span = max(float(terrain.z.max() - terrain.z.min()), 1e-3)
+        h.file = ""
+        h.nrow = h.ncol = terrain.z.shape[0]
+        h.size = [terrain.half_m, terrain.half_m, span, 0.2]
+        h.userdata = ((terrain.z - terrain.z.min()) / span).ravel().tolist()
+        x0 = start_x(terrain, start)
+        z0 = float(terrain.height_at(x0, 0.0))
+        spec.geom("floor").pos = [-x0, 0.0, float(terrain.z.min()) - z0]
+    if payload_frac > 0 or payload_body:
+        # its own body: the trunk's inertia is given explicitly, so a geom added to the trunk
+        # itself would not change its mass
+        box = spec.body(TRUNK).add_body(name="payload", pos=list(PAYLOAD_POS_M))
+        box.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=list(PAYLOAD_SIZE_M),
+                     mass=payload_frac * robot_kg, contype=0, conaffinity=0,
+                     rgba=[0.9, 0.45, 0.1, 1])  # fmt: skip
+    m = spec.compile()
+    m.opt.timestep = SIM_DT
+    m.opt.ccd_iterations = 20
+    m.dof_damping[6:] = KD
+    m.actuator_gainprm[:, 0] = KP
+    m.actuator_biasprm[:, 1] = -KP
+    m.vis.headlight.ambient[:] = 0.45
+    m.vis.headlight.diffuse[:] = 0.6
+    return m
+
+
+class Go1Env(gym.Env):
+    """Playground's Go1 joystick task on PACE ground with a payload (CPU MuJoCo).
+
+    ``command`` fixes the command (forward, sideways, turn); None samples it like Playground
+    (a new one every ~5 s on average). ``randomize`` applies Playground's physics
+    randomisation each reset (friction, link masses, +-1 kg, centre of mass, joint offsets).
+    ``noise`` adds its sensor noise to the observation.
+    """
+
+    metadata = {"render_modes": ["rgb_array"], "render_fps": 25}
+
+    def __init__(self, payload_frac: float = 0.0, terrain: HeightTile | None = None,
+                 command=None, randomize: bool = False, noise: bool = True,
+                 max_steps: int = 1000, random_yaw: bool | None = None,
+                 payload_range: tuple[float, float] | None = None, start: str = "west",
+                 render_mode: str | None = None, width: int = 640, height: int = 360):  # fmt: skip
+        import mujoco
+
+        self.payload_frac, self.terrain, self.start = float(payload_frac), terrain, start
+        self.payload_range = payload_range  # draw the load per episode (training)
+        self.model = build_model(payload_frac, terrain, start, payload_range is not None)
+        self.data = mujoco.MjData(self.model)
+        self.dt = CTRL_DT
+        self.n_sub = int(round(CTRL_DT / SIM_DT))
+        self.fixed_command = None if command is None else np.asarray(command, float)
+        self.randomize, self.noise, self.max_steps = randomize, noise, max_steps
+        self.random_yaw = (terrain is None) if random_yaw is None else random_yaw
+        self.render_mode, self._size = render_mode, (height, width)
+        self._renderer = None
+        m = self.model
+        self.home = m.keyframe("home").qpos.copy()
+        self.default_pose = self.home[7:].copy()
+        lo, hi = m.jnt_range[1:].T
+        self.soft_lo, self.soft_hi = lo * 0.95, hi * 0.95
+        self.trunk = m.body(TRUNK).id
+        self.imu = m.site("imu").id
+        self.feet_sites = np.array([m.site(f).id for f in FEET])
+        self.floor = m.geom("floor").id
+        self._sens = {n: (m.sensor_adr[m.sensor(n).id], m.sensor_dim[m.sensor(n).id])
+                      for n in ["gyro", "local_linvel", "global_linvel", "global_angvel",
+                                "upvector", *[f"{f}_global_linvel" for f in FEET],
+                                *[f"{f}_floor_found" for f in FEET]]}  # fmt: skip
+        self._nominal = dict(friction=m.geom_friction[self.floor, 0], mass=m.body_mass.copy(),
+                             ipos=m.body_ipos[self.trunk].copy(), qpos0=m.qpos0.copy())  # fmt: skip
+        self.payload_id = m.body("payload").id if self.payload_range or payload_frac > 0 else None
+        self.robot_kg = float(m.body_mass.sum()) - (
+            float(m.body_mass[self.payload_id]) if self.payload_id is not None else 0.0
+        )
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (m.nu,), np.float32)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (48,), np.float32)
+        self.command = np.zeros(3)
+        self.last_act = np.zeros(m.nu)
+
+    # -- sensors --------------------------------------------------------------------------
+    def sensor(self, name: str) -> np.ndarray:
+        adr, dim = self._sens[name]
+        return self.data.sensordata[adr : adr + dim]
+
+    def gravity(self) -> np.ndarray:
+        return self.data.site_xmat[self.imu].reshape(3, 3).T @ np.array([0.0, 0.0, -1.0])
+
+    def ground_z(self, x: float, y: float) -> float:
+        """World height of the ground under (x, y)."""
+        if self.terrain is None:
+            return 0.0
+        t = self.terrain
+        x0 = start_x(t, self.start)
+        return float(t.height_at(x + x0, y)) - float(t.height_at(x0, 0))
+
+    def observation(self) -> np.ndarray:
+        d, rng, k = self.data, self.np_random, float(self.noise)
+        n = lambda v, s: v + (2 * rng.random(v.shape) - 1) * k * s  # noqa: E731
+        return np.hstack([
+            n(self.sensor("local_linvel"), NOISE["linvel"]), n(self.sensor("gyro"), NOISE["gyro"]),
+            n(self.gravity(), NOISE["gravity"]),
+            n(d.qpos[7:], NOISE["joint_pos"]) - self.default_pose,
+            n(d.qvel[6:], NOISE["joint_vel"]), self.last_act, self.command,
+        ]).astype(np.float32)  # fmt: skip
+
+    # -- episode --------------------------------------------------------------------------
+    def _sample_command(self) -> np.ndarray:
+        rng = self.np_random
+        y = rng.uniform(-CMD_MAX, CMD_MAX)
+        z = rng.random(3) < CMD_KEEP
+        w = rng.random(3) < 0.5
+        return self.command - w * (self.command - y * z)
+
+    def _next_command_steps(self) -> int:
+        return int(round(self.np_random.exponential() * 5.0 / CTRL_DT))
+
+    def _randomize_physics(self) -> None:
+        m, nom, rng = self.model, self._nominal, self.np_random
+        m.geom_friction[self.floor, 0] = rng.uniform(0.4, 1.0)
+        m.body_ipos[self.trunk] = nom["ipos"] + rng.uniform(-0.05, 0.05, 3)
+        m.body_mass[:] = nom["mass"] * rng.uniform(0.9, 1.1, m.nbody)
+        m.body_mass[self.trunk] += rng.uniform(-1.0, 1.0)
+        m.qpos0[7:] = nom["qpos0"][7:] + rng.uniform(-0.05, 0.05, 12)
+
+    def set_command(self, command) -> None:
+        """Steer: (forward m/s, sideways m/s, turn rad/s)."""
+        self.command = np.asarray(command, dtype=float)
+
+    def reset(self, *, seed=None, options=None):
+        import mujoco
+
+        super().reset(seed=seed)
+        rng = self.np_random
+        if self.randomize:
+            self._randomize_physics()
+        if self.payload_range is not None:
+            self.payload_frac = float(rng.uniform(*self.payload_range))
+            self.model.body_mass[self.payload_id] = self.payload_frac * self.robot_kg
+        qpos, qvel = self.home.copy(), np.zeros(self.model.nv)
+        if self.terrain is None:
+            qpos[:2] += rng.uniform(-0.5, 0.5, 2)
+        yaw = rng.uniform(-3.14, 3.14) if self.random_yaw else 0.0
+        qpos[3:7] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+        qpos[2] += self.ground_z(qpos[0], qpos[1]) + (0.02 if self.terrain is not None else 0)
+        qvel[:6] = rng.uniform(-0.5, 0.5, 6)
+        self.data.qpos[:], self.data.qvel[:] = qpos, qvel
+        self.data.ctrl[:] = qpos[7:]
+        mujoco.mj_forward(self.model, self.data)
+        if self.fixed_command is not None:
+            self.command = self.fixed_command.copy()
+        else:
+            self.command = rng.uniform(-CMD_MAX, CMD_MAX)
+        self._cmd_steps = self._next_command_steps()
+        self.last_act = np.zeros(self.model.nu)
+        self.last_last_act = np.zeros(self.model.nu)
+        self.air_time, self.swing_peak = np.zeros(4), np.zeros(4)
+        self.last_contact = np.zeros(4, dtype=bool)
+        self.steps = 0
+        return self.observation(), self._info()
+
+    def place(self, x: float, y: float, yaw: float) -> None:
+        """Stand the robot up at (x, y) facing ``yaw``, at rest (route runs: after a fall)."""
+        import mujoco
+
+        qpos = self.home.copy()
+        qpos[:2] = x, y
+        qpos[2] += self.ground_z(x, y) + 0.02
+        qpos[3:7] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+        self.data.qpos[:], self.data.qvel[:] = qpos, 0.0
+        self.data.ctrl[:] = qpos[7:]
+        mujoco.mj_forward(self.model, self.data)
+        self.last_act = np.zeros(self.model.nu)
+        self.last_last_act = np.zeros(self.model.nu)
+        self.air_time, self.swing_peak = np.zeros(4), np.zeros(4)
+        self.last_contact = np.zeros(4, dtype=bool)
+
+    def upright(self) -> float:
+        """Cosine of the trunk's tilt: 1 standing level, 0 on its side."""
+        return float(self.sensor("upvector")[2])
+
+    def _info(self) -> dict:
+        return {"x_position": float(self.data.qpos[0]), "y_position": float(self.data.qpos[1])}
+
+    def step(self, action):
+        import mujoco
+
+        a = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
+        self.data.ctrl[:] = self.default_pose + ACTION_SCALE * a
+        for _ in range(self.n_sub):
+            mujoco.mj_step(self.model, self.data)
+        self.steps += 1
+        d = self.data
+        contact = np.array([self.sensor(f"{f}_floor_found")[0] > 0 for f in FEET])
+        first_contact = (self.air_time > 0) & (contact | self.last_contact)
+        self.air_time += CTRL_DT
+        feet_z = d.site_xpos[self.feet_sites][:, 2] - np.array(
+            [self.ground_z(*p[:2]) for p in d.site_xpos[self.feet_sites]]
+        )
+        self.swing_peak = np.maximum(self.swing_peak, feet_z)
+        terminated = bool(self.sensor("upvector")[2] < 0.0)
+        terms = self._rewards(a, contact, first_contact, feet_z, terminated)
+        reward = float(np.clip(sum(REWARD_SCALES[k] * v for k, v in terms.items()) * CTRL_DT,
+                               0.0, 1e4))  # fmt: skip
+        self.last_last_act, self.last_act = self.last_act, a
+        self._cmd_steps -= 1
+        if self.fixed_command is None and self._cmd_steps <= 0:
+            self.command = self._sample_command()
+            self._cmd_steps = self._next_command_steps()
+        self.air_time *= ~contact
+        self.swing_peak *= ~contact
+        self.last_contact = contact
+        truncated = self.steps >= self.max_steps or self._off_patch()
+        info = {**self._info(), **{f"reward_{k}": v for k, v in terms.items()}}
+        return self.observation(), reward, terminated, truncated, info
+
+    def _off_patch(self) -> bool:
+        """Near the edge of the height patch: end the episode before the robot walks off it."""
+        if self.terrain is None:
+            return False
+        x = float(self.data.qpos[0]) + start_x(self.terrain, self.start)
+        lim = self.terrain.half_m - 1.0
+        return abs(x) > lim or abs(float(self.data.qpos[1])) > lim
+
+    def _rewards(self, act, contact, first_contact, feet_z, done) -> dict:
+        d, cmd = self.data, self.command
+        moving = float(np.linalg.norm(cmd) > 0.01)
+        q = d.qpos[7:]
+        lin, gyro = self.sensor("local_linvel"), self.sensor("gyro")
+        feet_v = np.stack([self.sensor(f"{f}_global_linvel")[:2] for f in FEET])
+        torque = d.actuator_force
+        out = q - self.soft_hi
+        under = self.soft_lo - q
+        return dict(
+            tracking_lin_vel=np.exp(-np.sum((cmd[:2] - lin[:2]) ** 2) / TRACKING_SIGMA),
+            tracking_ang_vel=np.exp(-((cmd[2] - gyro[2]) ** 2) / TRACKING_SIGMA),
+            lin_vel_z=self.sensor("global_linvel")[2] ** 2,
+            ang_vel_xy=float(np.sum(self.sensor("global_angvel")[:2] ** 2)),
+            orientation=float(np.sum(self.sensor("upvector")[:2] ** 2)),
+            stand_still=float(np.sum(np.abs(q - self.default_pose))) * (1 - moving),
+            termination=float(done),
+            pose=float(np.exp(-np.sum((q - self.default_pose) ** 2 * np.tile([1, 1, 0.1], 4)))),
+            torques=float(np.sqrt(np.sum(torque**2)) + np.sum(np.abs(torque))),
+            action_rate=float(np.sum((act - self.last_act) ** 2)),
+            energy=float(np.sum(np.abs(d.qvel[6:]) * np.abs(torque))),
+            feet_slip=float(np.sum(np.sum(feet_v**2, axis=1) * contact)) * moving,
+            feet_clearance=float(np.sum(np.abs(feet_z - MAX_FOOT_HEIGHT)
+                                        * np.sqrt(np.linalg.norm(feet_v, axis=1)))),
+            feet_height=float(np.sum((self.swing_peak / MAX_FOOT_HEIGHT - 1) ** 2
+                                     * first_contact)) * moving,
+            feet_air_time=float(np.sum((self.air_time - 0.1) * first_contact)) * moving,
+            dof_pos_limits=float(np.sum(np.clip(out, 0, None)) + np.sum(np.clip(under, 0, None))),
+        )  # fmt: skip
+
+    def render(self):
+        import mujoco
+
+        if self._renderer is None:
+            self._renderer = mujoco.Renderer(self.model, *self._size)
+            self._cam = mujoco.MjvCamera()
+            self._cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+            self._cam.distance, self._cam.elevation, self._cam.azimuth = 1.6, -15, 120
+        self._cam.lookat[:] = self.data.xpos[self.trunk]
+        self._renderer.update_scene(self.data, self._cam)
+        return self._renderer.render().copy()
+
+    def close(self):
+        if self._renderer is not None:
+            self._renderer.close()
+            self._renderer = None

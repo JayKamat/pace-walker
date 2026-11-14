@@ -1,0 +1,100 @@
+"""Go1 robot, the pretrained Playground policy and the PPO fine-tune plumbing."""
+
+import pytest
+
+from pace.sim.go1 import EXTERNAL, GO1_TASK
+
+pytestmark = [
+    pytest.mark.sim,
+    pytest.mark.skipif(
+        not (EXTERNAL / "mujoco_playground" / GO1_TASK).exists(),
+        reason="Go1 assets not downloaded (pace.sim.go1.fetch_go1_assets)",
+    ),
+]
+
+
+def test_payload_adds_its_mass_and_can_change_per_episode():
+    from pace.sim.go1 import Go1Env
+
+    base = Go1Env()
+    loaded = Go1Env(payload_frac=0.4)
+    assert loaded.model.body_mass.sum() == pytest.approx(1.4 * base.model.body_mass.sum())
+    assert loaded.robot_kg == pytest.approx(base.robot_kg)
+    ranged = Go1Env(payload_range=(0.0, 0.4))
+    seen = set()
+    for s in range(5):
+        ranged.reset(seed=s)
+        seen.add(round(ranged.payload_frac, 3))
+        assert ranged.model.body_mass[ranged.payload_id] == pytest.approx(
+            ranged.payload_frac * ranged.robot_kg
+        )
+    assert len(seen) == 5 and all(0 <= x <= 0.4 for x in seen)
+
+
+def test_pretrained_policy_walks_forward_through_the_walk_path():
+    from pace.registry import ROBOTS, WALKERS
+    from pace.sim.episode import run_episode
+
+    env, info = ROBOTS.get("go1")(0.2, command=(0.8, 0.0, 0.0))
+    try:
+        assert info.payload_kg == pytest.approx(0.2 * info.total_mass_kg)
+        res = run_episode(env, WALKERS.get("go1_ppo")(env, "pretrained"), 0, 250)
+    finally:
+        env.close()
+    assert not res.fell and res.distance_m > 3.0  # 0.8 m/s for 5 s
+    assert res.energy_J > 0
+
+
+def test_robot_starts_on_terrain():
+    from pace.sim.go1 import Go1Env
+    from pace.sim.heightfield import synth_tile
+
+    tile = synth_tile(slope_deg=8.0, size_m=10.0)
+    env = Go1Env(terrain=tile, noise=False, random_yaw=False)
+    env.reset(seed=0)
+    feet = env.data.site_xpos[env.feet_sites]
+    gaps = [z - env.ground_z(x, y) for x, y, z in feet]
+    assert all(-0.01 < g < 0.15 for g in gaps), gaps  # level spawn: downhill feet hang a little
+
+
+def test_actor_round_trips_through_rsl_rl_layers():
+    import torch
+    from rsl_rl.modules import MLP
+
+    from pace.train.go1_policy import load_actor
+    from pace.train.go1_ppo import load_pretrained_into
+
+    pre = load_actor("pretrained")
+
+    class Holder(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.mlp = MLP(48, 12, [512, 256, 128], "swish")
+
+    holder = Holder()
+    load_pretrained_into(holder, pre)
+    x = torch.randn(4, 48)
+    xn = (x - pre.obs_mean) * pre.obs_inv_std
+    assert torch.allclose(holder.mlp(xn), pre.forward(x)[:, :12], atol=1e-5)
+
+
+def test_export_writes_a_loadable_walker(tmp_path):
+    import torch
+    from rsl_rl.modules import MLP
+
+    from pace.train.go1_policy import load_actor
+    from pace.train.go1_ppo import export_actor, load_pretrained_into
+
+    pre = load_actor("pretrained")
+
+    class Holder(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.mlp = MLP(48, 12, [512, 256, 128], "swish")
+
+    holder = Holder()
+    load_pretrained_into(holder, pre)
+    path = export_actor(holder, pre, tmp_path / "go1.pt", iteration=0)
+    again = load_actor(str(path))
+    x = torch.randn(3, 48)
+    assert torch.allclose(again.act(x), pre.act(x), atol=1e-6)
