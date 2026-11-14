@@ -214,10 +214,15 @@ class Go1FinetuneConfig:
     lr: float = 3e-4
     entropy: float = 0.005
     init_std: float = 0.3
+    init: str = "pretrained"  # starting walker: Playground's policy or a fine-tuned .pt
+    job: str = ""  # a quincy job (e.g. A): some robots train on its routes
+    route_share: float = 0.0  # share of robots walking the job's routes
 
     def validate(self) -> None:
         _check_loads(self.loads)
         _check_loads(self.eval_loads)
+        if not 0 <= self.route_share <= 1 or (self.route_share > 0 and not self.job):
+            raise ValueError("route_share must be within 0-1 and needs a job")
         if len(self.loads) != 2 or self.loads[0] > self.loads[1]:
             raise ValueError("loads must be [low, high]")
         if min(self.iterations, self.num_envs, self.workers, self.steps_per_env,

@@ -53,7 +53,9 @@ def quincy_tiles(window, n: int, size_m: float, seed: int, max_p90_deg: float = 
 
 def make_env(spec: dict) -> Go1Env:
     terrain = None
-    if spec.get("patch") is not None:
+    if spec.get("routes_file"):
+        terrain = load_routes(spec["routes_file"])[0]
+    elif spec.get("patch") is not None:
         from pace.sim.heightfield import grid_patch
 
         d = np.load(spec["window"])
@@ -64,6 +66,50 @@ def make_env(spec: dict) -> Go1Env:
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
                   max_steps=spec.get("max_steps", 1000))  # fmt: skip
+
+
+class RouteTask:
+    """Training on job routes: each episode starts at a random point along one of the routes,
+    facing along it, and the command steers the robot along the route (as in a real job)."""
+
+    def __init__(self, env: Go1Env, routes: list, rng):
+        from pace.core.geometry import RouteFollower
+
+        self.env, self.rng = env, rng
+        self.followers = [RouteFollower(r) for r in routes]
+        self.f = self.followers[0]
+
+    def reset(self) -> None:
+        self.f = self.followers[int(self.rng.integers(len(self.followers)))]
+        self.f.reset()
+        s0 = self.rng.uniform(0.0, max(0.0, self.f.length_m - 15.0))
+        self.f.i = int(np.searchsorted(self.f.s, s0))
+        p = self.f.p[self.f.i]
+        self.env.place(float(p[0]), float(p[1]), self.f.target_yaw(p))
+
+    def steer(self) -> bool:
+        """Set the command; True once the route's end is reached."""
+        from pace.sim.go1 import route_command
+
+        self.env.set_command(route_command(self.env, self.f))
+        return self.f.done
+
+
+def load_routes(path) -> tuple:
+    """(HeightTile, [route xy arrays]) from a file written by ``save_routes``."""
+    from pace.sim.heightfield import HeightTile
+
+    d = np.load(path)
+    tile = HeightTile(str(d["site"]), str(d["tile_id"]), d["z"], float(d["cell_m"]))
+    return tile, [d[k] for k in sorted(d.files) if k.startswith("route_")]
+
+
+def save_routes(path, tile, routes: dict) -> Path:
+    """Write a job corridor (``tile``) and its routes (name -> world xy) for route training."""
+    path = Path(path)
+    np.savez_compressed(path, z=tile.z, cell_m=tile.cell_m, site=tile.site, tile_id=tile.tile_id,
+                        **{f"route_{k}": np.asarray(v) for k, v in routes.items()})  # fmt: skip
+    return path
 
 
 def _privileged(env: Go1Env, obs) -> np.ndarray:
@@ -79,7 +125,22 @@ def _worker(conn, specs, seed):
 
     torch.set_num_threads(1)
     envs = [make_env(s) for s in specs]
-    obs = [e.reset(seed=seed + i)[0] for i, e in enumerate(envs)]
+    rng = np.random.default_rng(seed)
+    tasks = [RouteTask(e, load_routes(s["routes_file"])[1], rng) if s.get("routes_file") else None
+             for e, s in zip(envs, specs, strict=True)]  # fmt: skip
+
+    def reset(i):
+        o, _ = envs[i].reset()
+        if tasks[i] is not None:
+            tasks[i].reset()
+            tasks[i].steer()
+            o = envs[i].observation()
+        return o
+
+    obs = []
+    for i, e in enumerate(envs):
+        e.reset(seed=seed + i)
+        obs.append(reset(i))
     while True:
         cmd, data = conn.recv()
         if cmd == "obs":
@@ -93,10 +154,14 @@ def _worker(conn, specs, seed):
             out = []
             for i, (e, a) in enumerate(zip(envs, data, strict=True)):
                 o, r, term, trunc, info = e.step(np.tanh(a))
+                if tasks[i] is not None:
+                    term = term or e.upright() < 0.3  # a fall on a route ends the episode
+                    trunc = trunc or tasks[i].steer()
+                    o = e.observation()
                 ep = None
                 if term or trunc:
                     ep = (bool(term), e.payload_frac, e.steps)
-                    o, _ = e.reset()
+                    o = reset(i)
                 obs[i] = o
                 out.append((o, _privileged(e, o), r, term, trunc, ep))
             conn.send(out)
@@ -280,6 +345,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  eval_every: int = 50,
                  eval_patches: int = 10, eval_loads=(0.0, 0.2, 0.4), seed: int = 0,
                  lr: float = 3e-4, entropy: float = 0.005, init_std: float = 0.3,
+                 init: str = "pretrained", routes_file: str = "", route_share: float = 0.0,
                  echo=print) -> list[dict]:  # fmt: skip
     """PPO fine-tune of the pretrained Go1 policy on patches of the lidar ``window`` (``.npz``,
     see ``quincy_tiles``); writes ``curve.csv`` (evaluations),
@@ -292,13 +358,19 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     torch.manual_seed(seed)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    pretrained = load_actor("pretrained")
+    pretrained = load_actor(init)  # the starting actor ("pretrained" or a fine-tuned .pt)
     rng = np.random.default_rng(seed)
     train_patches = quincy_tiles(window, num_envs, patch_m, seed, max_p90_deg)
     eval_set = quincy_tiles(window, eval_patches, patch_m, seed + 999, max_p90_deg)
     specs = []
     for i in range(num_envs):
-        flat = rng.random() < flat_share
+        u = rng.random()
+        if routes_file and u < route_share:
+            specs.append(dict(routes_file=str(routes_file), payload_range=tuple(loads),
+                              randomize=True, noise=True, random_yaw=False, start="west",
+                              max_steps=1000))  # fmt: skip
+            continue
+        flat = u < route_share + flat_share * (1 - route_share)
         specs.append(dict(window=str(window), patch=None if flat else train_patches[i],
                           size_m=patch_m,
                           payload_range=tuple(loads), randomize=True, noise=True))  # fmt: skip
@@ -324,7 +396,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     try:
         from pace.train.go1_policy import save_actor
 
-        record(0, save_actor(pretrained, out_dir / "pretrained.pt", source="playground"))
+        record(0, save_actor(pretrained, out_dir / "pretrained.pt", source=init))
         runner = OnPolicyRunner(
             env,
             ppo_config(steps_per_env, entropy, lr, init_std),

@@ -302,7 +302,15 @@ def run_go1_finetune(cfg: Go1FinetuneConfig, echo=print) -> dict:
     run = start_run("go1_finetune", to_dict(cfg), seeds=[cfg.seed])
     log.info("go1 finetune -> %s", run)
     t0 = time.perf_counter()
-    kw = {k: v for k, v in to_dict(cfg).items()}
+    kw = {k: v for k, v in to_dict(cfg).items() if k != "job"}
+    if cfg.job:  # the job's corridor and both routes, in one file the workers can read
+        from pace.play import quincy_job
+        from pace.train.go1_ppo import save_routes
+
+        made = {r: quincy_job(cfg.job, r) for r in ("least_cost", "shortest")}
+        tile = max((t for t, _, _ in made.values()), key=lambda t: t.size_m)
+        kw["routes_file"] = str(save_routes(run / "routes.npz", tile,
+                                            {r: xy for r, (_, xy, _) in made.items()}))  # fmt: skip
     rows = finetune_go1(run, window, echo=echo, **kw)
     df = pd.DataFrame(rows)
     first, last = df[df.iteration == 0], df[df.iteration == df.iteration.max()]

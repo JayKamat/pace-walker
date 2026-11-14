@@ -1,5 +1,6 @@
 """Go1 robot, the pretrained Playground policy and the PPO fine-tune plumbing."""
 
+import numpy as np
 import pytest
 
 from pace.sim.go1 import EXTERNAL, GO1_TASK
@@ -98,3 +99,23 @@ def test_export_writes_a_loadable_walker(tmp_path):
     again = load_actor(str(path))
     x = torch.randn(3, 48)
     assert torch.allclose(again.act(x), pre.act(x), atol=1e-6)
+
+
+def test_route_task_starts_on_the_route_and_steers_along_it(tmp_path):
+    from pace.sim.go1 import Go1Env
+    from pace.sim.heightfield import synth_tile
+    from pace.train.go1_ppo import RouteTask, load_routes, save_routes
+
+    tile = synth_tile(slope_deg=0.0, size_m=20.0)
+    route = np.array([(0.0, 0.0), (8.0, 0.0), (8.0, 6.0)])
+    path = save_routes(tmp_path / "r.npz", tile, {"a": route})
+    tile2, routes = load_routes(path)
+    assert tile2.z.shape == tile.z.shape and np.allclose(routes[0], route)
+    env = Go1Env(terrain=tile2, noise=False, random_yaw=False)
+    env.reset(seed=0)
+    task = RouteTask(env, routes, np.random.default_rng(0))
+    task.reset()
+    on_route = np.min(np.abs(env.data.qpos[1] - 0.0)) < 1e-6 or abs(env.data.qpos[0] - 8.0) < 1e-6
+    assert on_route
+    done = task.steer()
+    assert not done and env.command[0] > 0  # walks forward along the route

@@ -135,6 +135,22 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     return m
 
 
+ROUTE_SPEED_MPS = 0.8  # forward command while following a route
+ROUTE_TURN_GAIN, ROUTE_TURN_MAX = 2.0, 1.2  # turn rate = gain x heading error, rad/s
+FALL_UPRIGHT = 0.3  # trunk tipped past ~70 degrees counts as a fall
+
+
+def route_command(env, follower) -> tuple[float, float, float]:
+    """Steering for a route: forward speed (slower while turning hard) and a turn rate toward
+    the route follower's pure-pursuit point. Updates the follower's progress."""
+    from pace.core.geometry import wrap_angle, yaw_of
+
+    target = follower.target_yaw(env.data.qpos[:2])
+    err = wrap_angle(target - yaw_of(env.data.qpos[3:7]))
+    turn = float(np.clip(ROUTE_TURN_GAIN * err, -ROUTE_TURN_MAX, ROUTE_TURN_MAX))
+    return (ROUTE_SPEED_MPS * max(0.2, float(np.cos(err))), 0.0, turn)
+
+
 class Go1Env(gym.Env):
     """Playground's Go1 joystick task on PACE ground with a payload (CPU MuJoCo).
 

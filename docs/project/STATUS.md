@@ -228,6 +228,14 @@ turn-rate commands, same stand-up rules as the Leaper table):
 | shortest | Go1 pretrained | 10.5 min | 16.9 | 8.3 | 86 % |
 | shortest | Go1 fine-tuned | 9.8 min | 12.7 | 6.2 | 90 % |
 
+Route training (`go1_routes.yaml`, run `20261114_041417_go1_finetune`, 7.6 min): the seed-0
+walker continued for 1,500 iterations with half the robots started at random points on job A's
+two routes and steered along them, payload 0-40 %. Job A afterwards (3 loads × 3 seeds):
+least-cost 8.3 min, 0.2 falls (before 7.9 min, 0); shortest 8.8 min, 14.8 falls, 1.2 stalls
+(before 9.8 min, 12.7 falls, 6.2 stalls). Held-out patches unchanged within noise (25 % falls
+at 40 % load, before 23 %). So route training removed most stalls on the steep shortest route
+but not its falls, and is not an overall gain; one seed.
+
 - Job A and the patch sweep use the seed-0 walker; the 12-patch evaluation during training is
   noisy (±20 points), so use the 40-patch numbers.
 - The Go1 terrain grid is 5 cm on the training patches and 25 cm on the job A corridor.

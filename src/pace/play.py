@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from pace.core.geometry import wrap_angle, yaw_of
+from pace.core.geometry import RouteFollower, wrap_angle, yaw_of
 
 PRESET_ORDER = ("slow", "medium", "fast")
 PAYLOADS = (0.0, 0.2, 0.4)
@@ -646,48 +646,6 @@ def quincy_play_map(tile):
     return quincy_map(path, (row, col, size))
 
 
-class RouteFollower:
-    """Steer along a route (world x, y points in meters): aim at the point ``LOOKAHEAD_M``
-    further along the route than the robot's nearest point (pure pursuit). Progress only
-    moves forward, so the robot never turns back to a stretch it has passed."""
-
-    LOOKAHEAD_M = 3.0
-    GOAL_RADIUS_M = 1.0
-
-    def __init__(self, points):
-        p = np.asarray(points, dtype=float)
-        if p.ndim != 2 or p.shape[1] != 2 or len(p) < 2:
-            raise ValueError("route must be at least two (x, y) points")
-        self.p = p
-        self.s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
-        self.length_m = float(self.s[-1])
-        self.reset()
-
-    def reset(self) -> None:
-        self.i = 0
-        self.done = False
-
-    @property
-    def progress(self) -> float:
-        return 1.0 if self.done else float(self.s[self.i] / self.length_m)
-
-    def restart_point(self, ahead_m: float = 1.0):
-        """The route point ``ahead_m`` past the robot's progress (where it is stood up)."""
-        j = int(np.searchsorted(self.s, self.s[self.i] + ahead_m))
-        self.i = min(j, len(self.p) - 1)
-        return self.p[self.i].copy()
-
-    def target_yaw(self, xy) -> float:
-        xy = np.asarray(xy, dtype=float)
-        ahead = slice(self.i, min(len(self.p), self.i + 40))  # search a short window ahead
-        self.i += int(np.argmin(np.linalg.norm(self.p[ahead] - xy, axis=1)))
-        if np.linalg.norm(self.p[-1] - xy) < self.GOAL_RADIUS_M:
-            self.done = True
-        j = int(np.searchsorted(self.s, self.s[self.i] + self.LOOKAHEAD_M))
-        tx, ty = self.p[min(j, len(self.p) - 1)] - xy
-        return math.atan2(ty, tx)
-
-
 def draw_route(scene, points_xyz, rgba=(0.12, 0.44, 0.92, 1.0), width=0.04) -> None:
     """Add the route as a line of thin capsules to a MuJoCo scene (viewer or renderer)."""
     import mujoco
@@ -858,11 +816,6 @@ def follow_route(
         s.close()
 
 
-GO1_SPEED_MPS = 0.8  # forward command while following a route
-GO1_TURN_GAIN, GO1_TURN_MAX = 2.0, 1.2  # turn rate = gain x heading error, rad/s
-GO1_FALL_UPRIGHT = 0.3  # trunk tipped past ~70 degrees counts as a fall
-
-
 def follow_route_go1(
     job: str = "A",
     route: str = "least_cost",
@@ -876,6 +829,7 @@ def follow_route_go1(
     route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
     ``pretrained`` or a fine-tuned ``.pt`` file; ``video`` collects frames if a list."""
     from pace.registry import ROBOTS, WALKERS
+    from pace.sim.go1 import FALL_UPRIGHT, route_command
 
     tile, xy, info = quincy_job(job, route)
     env, _ = ROBOTS.get("go1")(load_frac, terrain=tile, max_steps=10**9)
@@ -897,7 +851,7 @@ def follow_route_go1(
 
     try:
         while k < max_steps:
-            target = follower.target_yaw(env.data.qpos[:2])
+            command = route_command(env, follower)
             if follower.done:
                 break
             if follower.i != stall_i:
@@ -906,16 +860,15 @@ def follow_route_go1(
             if stall_t >= STALL_S:
                 stalls += 1
                 stand_up()
-            err = wrap_angle(target - torso_yaw(env.data))
-            turn = float(np.clip(GO1_TURN_GAIN * err, -GO1_TURN_MAX, GO1_TURN_MAX))
-            env.set_command((GO1_SPEED_MPS * max(0.2, math.cos(err)), 0.0, turn))
+                command = route_command(env, follower)
+            env.set_command(command)
             before = env.data.qpos[:2].copy()
             env.step(walker.act())
             k += 1
             walked += float(np.linalg.norm(env.data.qpos[:2] - before))
             if video is not None and k % 4 == 0:
                 video.append(env.render())
-            if env.upright() < GO1_FALL_UPRIGHT:
+            if env.upright() < FALL_UPRIGHT:
                 falls += 1
                 if video is not None:
                     video.extend([env.render()] * 10)
