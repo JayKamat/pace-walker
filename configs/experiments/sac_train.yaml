@@ -1,0 +1,19 @@
+# Base SAC walker: ARC-RL's SAC on the physically scaled Leaper, flat ground, unloaded, 3 seeds.
+# The load fraction is part of the observation (always 0 here), so the load fine-tune
+# (sac_finetune.yaml) can continue from these weights. Simulation only.
+# Writes runs/<timestamp>_sac_train/: curve.csv, summary.md, seed_<n>/checkpoint.pt.
+# Smoke run (about a minute): uv run pace run configs/experiments/sac_train.yaml \
+#     steps=3000 eval_every=1500 eval_episodes=1 start_steps=1000 seeds=1
+# Full run: uv run pace run configs/experiments/sac_train.yaml workers=3
+experiment: sac_train
+params:
+  robot: leaper_phys
+  loads: [0.0]
+  eval_loads: [0.0, 0.2, 0.4]
+  seeds: 3
+  steps: 1000000         # env steps per seed, 0.05 s each
+  eval_every: 10000
+  eval_episodes: 5
+  start_steps: 5000
+  width: 256
+  workers: 1

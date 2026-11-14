@@ -12,7 +12,7 @@ this file with lazy imports, so importing the registry never loads MuJoCo.
 | Registry | Factory signature | Built-in |
 |---|---|---|
 | ``ROBOTS``    | ``(load_frac=0.0, **env_kwargs) -> (env, info)`` | ``leaper``, ``leaper_phys`` |
-| ``WALKERS``   | ``(env, setting) -> Walker`` (``pace.core.protocols``) | ``cpg`` |
+| ``WALKERS``   | ``(env, setting) -> Walker`` (``pace.core.protocols``) | ``cpg``, ``sac`` |
 | ``TERRAINS``  | ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor) | ``flat`` |
 | ``PLANNERS``  | ``(**kwargs) -> Planner`` | none yet |
 """
@@ -86,6 +86,14 @@ def _cpg(env, setting: str = "medium"):
     from pace.sim.walkers import CPGWalker
 
     return CPGWalker(env, preset=setting)
+
+
+@WALKERS.register("sac")
+def _sac(env, setting: str):
+    """A trained SAC policy; ``setting`` is the path of a ``pace.train.sac`` checkpoint."""
+    from pace.train.sac import SacWalker
+
+    return SacWalker(env, setting)
 
 
 @TERRAINS.register("flat")

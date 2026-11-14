@@ -20,7 +20,6 @@ def test_terrain_tilted_plane_gives_its_own_slope(tmp_path):
     assert np.allclose(grid.slope_deg[~grid.nodata], 10.0, atol=0.5)
 
 
-@todo
 def test_train_stop_rule_fires_at_90_percent():
     from pace.train.finetune import stop_rule
 

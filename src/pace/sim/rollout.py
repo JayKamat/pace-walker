@@ -6,8 +6,8 @@ shared contract with ``pace.data`` (Henry). Metric definitions live in ``configs
 
 ``walk`` runs on the flat floor (tile "flat", heading 0) or on a ``HeightTile`` at any of the
 8 headings, with any registered robot and walker (built-ins: robots "leaper" and
-"leaper_phys", walker "cpg").
-TODO (Jay): SAC walkers. TODO (Henry + Jay): tiles by site name once ``load_site`` exists.
+"leaper_phys", walkers "cpg:<preset>" and "sac:<checkpoint file>").
+TODO (Henry + Jay): tiles by site name once ``load_site`` exists.
 """
 
 from __future__ import annotations

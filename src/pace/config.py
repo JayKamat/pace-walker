@@ -146,7 +146,56 @@ class JobRoutesConfig:
             raise ValueError(f"unknown job {self.job!r}; configs/sites.yaml has {sorted(jobs)}")
 
 
+@dataclass
+class SacTrainConfig:
+    """``pace run configs/experiments/sac_train.yaml``: train the base SAC walker, one run
+    per seed, on ``pace.train.env.LoadEnv`` (the load is part of the observation)."""
+
+    robot: str = "leaper_phys"
+    loads: list[float] = field(default_factory=lambda: [0.0])  # drawn per training episode
+    eval_loads: list[float] = field(default_factory=lambda: [0.0, 0.2, 0.4])
+    seeds: int = 3
+    steps: int = 1_000_000  # env steps per seed (0.05 s each)
+    eval_every: int = 10_000
+    eval_episodes: int = 5
+    start_steps: int = 5000  # random actions before the policy takes over
+    width: int = 256  # units in each of the two hidden layers
+    workers: int = 1  # seeds trained side by side
+
+    def validate(self) -> None:
+        _check_common(self.seeds, self.steps, self.workers, self.robot, "sac")
+        _check_loads(self.loads)
+        _check_loads(self.eval_loads)
+        if min(self.eval_every, self.eval_episodes, self.width) < 1 or self.start_steps < 0:
+            raise ValueError("eval_every, eval_episodes and width must be >= 1, start_steps >= 0")
+
+
+@dataclass
+class SacFinetuneConfig:
+    """``pace run configs/experiments/sac_finetune.yaml``: continue each seed of a base run
+    through the load stages with the 90 % stop rule (``pace.train.finetune``)."""
+
+    base: str = ""  # a sac_train run folder; empty = the newest runs/*_sac_train
+    stages: list[float] = field(default_factory=lambda: [0.1, 0.2, 0.4])
+    stage_steps: int = 200_000  # step budget per stage
+    stop_frac: float = 0.9
+    unloaded_every: int = 5  # 1 episode in this many is unloaded
+    eval_every: int = 10_000
+    eval_episodes: int = 5
+    start_steps: int = 5000  # steps collected with the loaded policy before updates resume
+    workers: int = 1
+
+    def validate(self) -> None:
+        _check_loads(self.stages)
+        if min(self.stage_steps, self.eval_every, self.eval_episodes, self.workers) < 1:
+            raise ValueError("stage_steps, eval_every, eval_episodes and workers must be >= 1")
+        if not 0 < self.stop_frac <= 1 or self.unloaded_every < 2 or self.start_steps < 0:
+            raise ValueError("need 0 < stop_frac <= 1, unloaded_every >= 2, start_steps >= 0")
+
+
 EXPERIMENTS: dict[str, type] = {
+    "sac_train": SacTrainConfig,
+    "sac_finetune": SacFinetuneConfig,
     "job_routes": JobRoutesConfig,
     "gait_check": GaitCheckConfig,
     "walk_log": WalkLogConfig,
