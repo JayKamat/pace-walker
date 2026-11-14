@@ -32,7 +32,7 @@ gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 | ARC-RL controller CLI (`--video`, `--out`) | works | ≈ 1.4 s |
 | ARC-RL `collect_dataset` (5 episodes) | works | ≈ 1.3 s |
 | Hugging Face expert dataset (`leaper_cpg.hdf5`, 1000 episodes) | downloads | ≈ 13 s |
-| SAC walker training in `pace.train` (`pace run configs/experiments/sac_train.yaml`, then `sac_finetune.yaml`): load in the observation, learning curve + checkpoint per seed, walker `sac:<checkpoint>` | smoke run works end to end (3 seeds × 40,000 steps, then 3 fine-tune stages of 6,000 steps); **no trained walker yet** | ≈ 255 env steps a second per seed with 3 seeds side by side, so 1M steps ≈ 65 min a seed |
+| SAC walker training in `pace.train` (`pace run configs/experiments/sac_train.yaml`, then `sac_finetune.yaml`): load in the observation, learning curve + checkpoint per seed, walker `sac:<checkpoint>` | base walker (3 seeds × 1M steps) and load fine-tune trained; numbers in "SAC walker" below | base 68 min, fine-tune 15 min, 3 seeds side by side (≈ 255 env steps a second per seed) |
 | ARC-RL SAC training (`main.py`, 2 tiny epochs) + checkpoint reload | works (macOS: `DISPLAY=:0 WANDB_MODE=disabled`) | ≈ 5 s per reload + epoch |
 | Bastion, Queen, Tick CPG controllers | each runs | ≈ 0.4 s |
 
@@ -165,6 +165,28 @@ slopes (not on Quincy). 1 m lidar smooths out rocks smaller than about a meter, 
 metadata gives no vertical accuracy. Outputs and scripts: `data/interim/quincy/` (local, not
 committed; its README indexes every file).
 
+## SAC walker on flat ground (PRELIMINARY, simulation only)
+
+Robot `leaper_phys`, flat ground, ARC-RL's SAC with its default settings. Base: trained
+unloaded for 1M steps (run `20261113_211543_sac_train`). Fine-tune: stages 10 → 20 → 40 % load
+with the 90 % stop rule (run `20261113_222356_sac_finetune`). Last evaluation, 5 episodes of
+50 s per seed and load, mean over 3 seeds. Stock trot: medium preset, 3 seeds, same reward.
+
+| walker | load | return | speed (m/s) | fell |
+|---|---|---|---|---|
+| stock trot | 0 / 20 / 40 % | 2,687 / 2,575 / 2,406 | 0.61 / 0.54 / 0.46 | 0 / 0 / 0 % |
+| SAC base | 0 / 20 / 40 % | 2,474 / 2,276 / 1,877 | 0.40 / 0.38 / 0.36 | 7 / 7 / 27 % |
+| SAC fine-tuned | 0 / 20 / 40 % | 2,536 / 2,558 / 2,686 | 0.45 / 0.44 / 0.44 | 7 / 7 / 0 % |
+
+- The fine-tune removes the load penalty: return and speed at 40 % load match unloaded, where
+  the base walker lost about a quarter of its return and fell in 27 % of episodes.
+- Seeds differ a lot. Fine-tuned speed at 40 % load is 0.58 / 0.46 / 0.28 m/s for seeds
+  0 / 1 / 2; only seed 0 is faster than the stock trot at every load.
+- The stop rule fired in every stage after 20,000 to 110,000 steps (220,000 steps of
+  fine-tune at most, seed 2). Its reference is each seed's own base return, so a weak base
+  seed has a low bar; five evaluation episodes also make the rule noisy.
+- Flat ground only. Nothing here says how SAC does on slopes or on job A.
+
 ## Deck numbers that drifted
 
 Listed with sources in [DECK_MAP.md](DECK_MAP.md#deck-numbers-to-update-re-run-on-jays-mac-29-oct-simulation-only):
@@ -175,10 +197,8 @@ env steps on the cloud CPU); SAC training rate not re-timed yet.
 ## Open items
 
 - Henry's modules: terrain tiles (`load_site`), walk table storage, models, planner, cost.
-- SAC walkers: run the full base training (3 seeds × 1M steps) and the load fine-tune. The
-  smoke run only shows the code path works: at 40,000 steps the policy still falls in most
-  evaluation episodes (return ≈ 240-600 against ≈ 2,690 / 2,575 / 2,405 for the stock medium
-  trot at 0 / 20 / 40 % load under the same reward, PRELIMINARY, simulation only).
+- SAC walkers: train on slopes and rough tiles (so far flat ground only), pick how to choose
+  the seed that goes on the walker ladder, and draw the learning curves (deck slots 30, 31).
 - A SAC policy only walks straight ahead; following a job route needs steering (the trot is
   steered by biasing its hips). Decide how before the walker ladder on job A.
 - CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock trot fails).
