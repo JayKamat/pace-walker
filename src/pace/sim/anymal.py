@@ -28,6 +28,9 @@ from pace.sim.go1 import (
 from pace.sim.heightfield import HeightTile
 
 FEET_BODIES = ("LF_SHANK", "RF_SHANK", "LH_SHANK", "RH_SHANK")
+STANDING_QPOS = [0.0, 0.0, 0.56, 1.0, 0.0, 0.0, 0.0,
+                 0.0, 0.524, -0.785, 0.0, 0.524, -0.785,
+                 0.0, -0.524, 0.785, 0.0, -0.524, 0.785]  # fmt: skip
 PAYLOAD_SIZE_M = (0.20, 0.13, 0.07)  # half sizes: a box on its back sized to the body
 PAYLOAD_POS_M = (0.0, 0.0, 0.20)
 
@@ -54,7 +57,10 @@ def build_anymal_model(payload_frac: float = 0.0, terrain: HeightTile | None = N
     import mujoco
 
     d = fetch_anymal_assets()
-    spec = mujoco.MjSpec.from_file(str(d / "scene_mjx.xml"))
+    # the full model: legs and body collide (the MJX file has feet only, so a falling body
+    # sank through the ground and lying down never ended an episode)
+    spec = mujoco.MjSpec.from_file(str(d / "scene.xml"))
+    spec.add_key(name="standing", qpos=STANDING_QPOS)  # from the MJX file (same joints)
     spec.meshdir = spec.texturedir = str(d / "assets")
     robot_kg = sum(b.mass for b in spec.bodies)
     if not visual:
@@ -90,6 +96,13 @@ class AnymalEnv(Go1Env):
     MAX_FOOT_HEIGHT = 0.15  # longer legs than the Go1: a higher swing
     TORSO_JITTER_KG = 3.5  # Playground's +-1 kg on the Go1, scaled by body mass
     CAMERA_M = 2.6
+    MIN_UPRIGHT = 0.5  # tipped past 60 degrees ends the episode
+    MIN_BASE_HEIGHT_M = 0.25  # body this close to the ground ends it (lying down is a fall)
+
+    def _fallen(self) -> bool:
+        d = self.data
+        height = float(d.qpos[2]) - self.ground_z(float(d.qpos[0]), float(d.qpos[1]))
+        return self.upright() < self.MIN_UPRIGHT or height < self.MIN_BASE_HEIGHT_M
 
     def _build(self, payload_frac, terrain, start, payload_body):
         return build_anymal_model(payload_frac, terrain, start, payload_body, self.visual)

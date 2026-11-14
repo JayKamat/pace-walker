@@ -330,6 +330,10 @@ class Go1Env(gym.Env):
         self.steps = 0
         return self.observation(), self._info()
 
+    def _fallen(self) -> bool:
+        """Episode-ending fall: Playground's rule for the Go1, upside down."""
+        return bool(self.sensor("upvector")[2] < 0.0)
+
     def place(self, x: float, y: float, yaw: float) -> None:
         """Stand the robot up at (x, y) facing ``yaw``, at rest (route runs: after a fall)."""
         import mujoco
@@ -367,7 +371,7 @@ class Go1Env(gym.Env):
         feet = self.feet_pos()
         feet_z = feet[:, 2] - np.array([self.ground_z(*p[:2]) for p in feet])
         self.swing_peak = np.maximum(self.swing_peak, feet_z)
-        terminated = bool(self.sensor("upvector")[2] < 0.0)
+        terminated = self._fallen()
         terms = self._rewards(a, contact, first_contact, feet_z, terminated)
         reward = float(np.clip(sum(REWARD_SCALES[k] * v for k, v in terms.items()) * CTRL_DT,
                                0.0, 1e4))  # fmt: skip

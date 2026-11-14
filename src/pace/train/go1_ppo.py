@@ -68,7 +68,8 @@ def make_env(spec: dict) -> Go1Env:
                   payload_frac=spec.get("payload_frac", 0.0), command=spec.get("command"),
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
-                  max_steps=spec.get("max_steps", 1000), visual=False)  # fmt: skip
+                  max_steps=spec.get("max_steps", 1000),
+                  visual=spec.get("visual", False))  # fmt: skip
 
 
 class RouteTask:
