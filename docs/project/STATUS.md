@@ -274,6 +274,14 @@ A PPO fine-tune on the XL (run `20261114_195942_go1_finetune`) made it worse (78
 and is not used. Job A, 3 seeds per row: least-cost 7.7 / 7.7 / 7.8 min with 0 falls at
 0 / 25 / 50 kg; shortest 11.0 / 10.4 / 8.9 min with 3 / 8 / 19 falls.
 
+Size ladder (same walker, `scale_spec` at 1.0 / 1.3 / 1.6 / 2.0 = 13 / 28 / 52 / 102 kg,
+HYPOTHETICAL above 1.0; 40 held-out Quincy patches, 20 s at 0.8 m/s): share fallen at 0 / 50 /
+100 / 150 % of body mass: 1.0x 2 / 2 / 25 / 62 %, 1.3x 0 / 0 / 10 / 35 %, 1.6x 0 / 0 / 5 / 35 %,
+2.0x 0 / 0 / 2 / 15 %. The 2.0x robot carries its own mass (102 kg) with 2 % falls. Bigger
+robots fall less at the same payload share because the terrain is not scaled (rocks are
+relatively smaller); all sizes were commanded the same 0.8 m/s. Knee torque at 2.0x is
+569 N·m (35.55 x 16), beyond today's production quadrupeds that we know of.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

@@ -64,6 +64,8 @@ def make_env(spec: dict) -> Go1Env:
     cls, extra = Go1Env, {}
     if spec.get("robot", "go1") == "anymal_c":
         from pace.sim.anymal import AnymalEnv as cls
+    elif spec.get("scale"):  # any geometric scale of the Go1 (size studies)
+        extra["scale"] = float(spec["scale"])
     elif spec.get("robot") == "go1_xl":
         from pace.registry import GO1_XL_SCALE
 
