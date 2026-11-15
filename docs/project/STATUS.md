@@ -299,6 +299,15 @@ until it cools to 90 % of that. Walker: the Go2-knee heavy walker, unchanged.
 - A gentle PPO fine-tune with the heat model (lr 1e-4, run `20261115_004941_go1_finetune`) made
   it worse (job A least-cost 50 kg: 2 falls, 75 kg: 90) and is not used.
 
+Side packs and heavy-lift fine-tune: with the reward's torque and energy penalties made
+size-independent (`58be28d`), a PPO fine-tune directly on `go1_hl` with side packs
+(`payload_layout=panniers`), the heat model and loads 0-86 kg (2,000 iterations, 8.8 min, run
+`20261115_020022_go1_finetune`) helps instead of hurting. Job A with side packs (3 seeds),
+original walker / fine-tuned: least-cost 50 kg 8.5 min, 1 fall / 7.8 min, 0 falls; least-cost
+75 kg 14.6 min, 25 falls / 11.4 min, 3 falls; shortest 75 kg 47 / 30 falls. Short 20 s tests on
+held-out patches are slightly worse after (fell 5 / 8 / 30 % at 50 / 75 / 100 kg vs 2 / 2 / 8 %):
+the gain is on long, heat-limited jobs. Top box with the original walker: least-cost 75 kg 48 falls.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
