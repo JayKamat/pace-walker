@@ -61,6 +61,10 @@ def make_env(spec: dict) -> Go1Env:
         d = np.load(spec["window"])
         r, c = spec["patch"]
         terrain = grid_patch(d["z"], float(d["cell_m"]), r, c, spec["size_m"], site="quincy")
+        if spec.get("rocks"):  # made-up sub-metre rocks the 1 m lidar cannot see
+            from pace.sim.heightfield import add_rocks
+
+            terrain = add_rocks(terrain, **spec["rocks"])
     cls, extra = Go1Env, {}
     if spec.get("robot", "go1") == "anymal_c":
         from pace.sim.anymal import AnymalEnv as cls

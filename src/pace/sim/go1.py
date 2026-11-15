@@ -181,6 +181,19 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
         x0 = start_x(terrain, start)
         z0 = float(terrain.height_at(x0, 0.0))
         spec.geom("floor").pos = [-x0, 0.0, float(terrain.z.min()) - z0]
+        if visual:  # paint the lidar map (hillshade tinted by slope) onto the ground
+            import tempfile
+
+            from PIL import Image
+
+            from pace.sim.heightfield import terrain_image
+
+            png = Path(tempfile.mkdtemp(prefix="pace_tex_")) / "terrain.png"
+            Image.fromarray(terrain_image(terrain)[::-1]).save(png)  # image row 0 = north
+            spec.add_texture(name="lidar", type=mujoco.mjtTexture.mjTEXTURE_2D, file=str(png))
+            spec.add_material(name="lidar", textures=["", "lidar"], texuniform=False,
+                              texrepeat=[1, 1])  # fmt: skip
+            spec.geom("floor").material = "lidar"
     if payload_frac > 0 or payload_body:
         # its own body: the trunk's inertia is given explicitly, so a geom added to the trunk
         # itself would not change its mass

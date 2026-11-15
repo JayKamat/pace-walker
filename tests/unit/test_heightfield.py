@@ -77,3 +77,16 @@ def test_grid_patch_flips_north_up_and_scales_all_three_axes():
 def test_grid_patch_outside_the_grid_is_rejected():
     with pytest.raises(ValueError):
         grid_patch(np.zeros((10, 10)), 1.0, row=5, col=0, size_m=8.0)
+
+
+def test_rocks_add_bounded_bumps_and_image_has_one_pixel_per_cell():
+    import numpy as np
+
+    from pace.sim.heightfield import HeightTile, add_rocks, terrain_image
+
+    flat = HeightTile("t", "flat", np.zeros((101, 101)), 0.05)
+    rocky = add_rocks(flat, per_m2=2.0, max_height_m=0.1, seed=3)
+    assert rocky.z.shape == flat.z.shape and 0.0 < rocky.z.max() <= 0.2 and rocky.z.min() >= 0
+    assert add_rocks(flat, seed=3).z.tolist() == add_rocks(flat, seed=3).z.tolist()
+    img = terrain_image(rocky)
+    assert img.shape == (101, 101, 3) and img.dtype == np.uint8
