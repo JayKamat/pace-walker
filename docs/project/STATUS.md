@@ -308,6 +308,24 @@ original walker / fine-tuned: least-cost 50 kg 8.5 min, 1 fall / 7.8 min, 0 fall
 held-out patches are slightly worse after (fell 5 / 8 / 30 % at 50 / 75 / 100 kg vs 2 / 2 / 8 %):
 the gain is on long, heat-limited jobs. Top box with the original walker: least-cost 75 kg 48 falls.
 
+**Correction: the "3 seeds" above are one run each.** Go1 route runs used clean sensors, a start
+at rest and a deterministic policy, so every seed gave the same run. `follow_route_go1` now adds
+Playground's sensor noise drawn from the seed (`noise=True`, the default), takes the forward
+speed (`speed`) and lists where each fall and stall happened (`events`). With real repeats, the
+fine-tuned walker with side packs on job A least-cost:
+
+- 75 kg, 10 runs per speed: falls / stalls per run 2.9 / 45.6, 3.7 / 32.0, 4.2 / 14.6, 5.4 / 7.8,
+  6.1 / 4.5 at 0.4 / 0.5 / 0.6 / 0.7 / 0.8 m/s; no run is clean, and slowing down adds stalls.
+- Why: the hottest knee passes the rated 145 N·m within the first 30 m and stays held to 145 N·m
+  for the whole job. The failures cluster on the climb out of the start (15 m up in the first
+  60 m) and on the descent before the goal.
+- Clean runs (0 falls and 0 stalls), 0.7 / 0.8 m/s: 40 kg 30/30, 30/30; 45 kg 30/30, 30/30;
+  50 kg 28/30, 7/10 (0.6 m/s: 29/30); 55 kg 25/30, 8/10 (0.6 m/s: 26/30); 60 kg 6/10, 1/10;
+  65 and 70 kg 0/10.
+- **Locked setting: 45 kg in side packs at 0.8 m/s on the least-cost route: 30/30 clean runs,
+  7.7 min each (0.7 m/s is also 30/30, 8.8 min).**
+  Even at 45 kg the hottest knee runs at about 140 N·m, close to the rated 145 N·m.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
