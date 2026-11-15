@@ -826,12 +826,20 @@ def follow_route_go1(
     video: list | None = None,
     robot: str = "go1",
     payload_layout: str = "top",
+    noise: bool = True,
+    speed: float | None = None,
 ) -> dict:
     """``follow_route`` for the Go1: the policy is steered with turn-rate commands toward the
     route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
-    ``pretrained`` or a fine-tuned ``.pt`` file; ``video`` collects frames if a list."""
+    ``pretrained`` or a fine-tuned ``.pt`` file; ``video`` collects frames if a list.
+    ``noise`` adds Playground's sensor noise, drawn from ``seed``; without it the policy and
+    the physics are deterministic and every seed gives the same run. ``speed`` is the forward
+    command in m/s (default ``ROUTE_SPEED_MPS``). The row also lists where each fall and stall
+    happened (``events``: kind, meters along the route, x, y)."""
     from pace.registry import ROBOTS, WALKERS
-    from pace.sim.go1 import FALL_UPRIGHT, route_command
+    from pace.sim.go1 import FALL_UPRIGHT, ROUTE_SPEED_MPS, route_command
+
+    speed = ROUTE_SPEED_MPS if speed is None else float(speed)
 
     tile, xy, info = quincy_job(job, route)
     env, _ = ROBOTS.get(robot)(
@@ -840,6 +848,7 @@ def follow_route_go1(
         max_steps=10**9,
         payload_layout=payload_layout,
         visual=video is not None,
+        noise=noise,
     )  # no textures unless recording
 
     walker = WALKERS.get("go1_ppo")(env, policy)
@@ -849,9 +858,12 @@ def follow_route_go1(
     falls = stalls = k = 0
     walked = assisted = 0.0
     stall_i, stall_t = 0, 0.0
+    events: list[tuple[str, float, float, float]] = []
 
-    def stand_up():
+    def stand_up(kind: str):
         nonlocal assisted, stall_i, stall_t
+        x, y = (float(v) for v in env.data.qpos[:2])
+        events.append((kind, round(float(follower.s[follower.i]), 1), round(x, 1), round(y, 1)))
         before = float(follower.s[follower.i])
         p = follower.restart_point()
         assisted += float(follower.s[follower.i]) - before
@@ -860,7 +872,7 @@ def follow_route_go1(
 
     try:
         while k < max_steps:
-            command = route_command(env, follower)
+            command = route_command(env, follower, speed)
             if follower.done:
                 break
             if follower.i != stall_i:
@@ -868,8 +880,8 @@ def follow_route_go1(
             stall_t += dt
             if stall_t >= STALL_S:
                 stalls += 1
-                stand_up()
-                command = route_command(env, follower)
+                stand_up("stall")
+                command = route_command(env, follower, speed)
             env.set_command(command)
             before = env.data.qpos[:2].copy()
             env.step(walker.act())
@@ -881,7 +893,7 @@ def follow_route_go1(
                 falls += 1
                 if video is not None:
                     video.extend([env.render()] * 10)
-                stand_up()
+                stand_up("fall")
         length = follower.length_m
         return {
             "job": job, "route": route, "gait": f"go1_{Path(policy).stem}",
@@ -890,6 +902,7 @@ def follow_route_go1(
             "route_m": round(length, 1), "walked_m": round(walked, 1),
             "assisted_m": round(assisted, 1), "unaided_frac": round(1 - assisted / length, 3),
             "plan_p_fall": round(float(info["p_fall"]), 4),
+            "speed_mps": speed, "noise": bool(noise), "events": events,
         }  # fmt: skip
     finally:
         env.close()

@@ -151,3 +151,27 @@ def test_scaled_go1_follows_the_scaling_rules():
     for _ in range(50):
         _, _, term, _, _ = big.step(np.zeros(12))
     assert not term and big.upright() > 0.95
+
+
+def test_go1_route_seeds_differ_only_with_sensor_noise(monkeypatch):
+    import pace.play as play
+    from pace.sim.heightfield import grid_patch
+
+    def tiny_job(job, route):
+        tile = grid_patch(np.zeros((40, 40)), 1.0, 0, 0, 30.0, site="quincy")
+        return tile, np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]), {"p_fall": 0.01}
+
+    monkeypatch.setattr(play, "quincy_job", tiny_job)
+
+    def walked(seed, noise, speed=None):
+        return play.follow_route_go1(
+            "A", "least_cost", 0.1, seed, max_steps=150, noise=noise, speed=speed
+        )
+
+    quiet = [walked(s, False)["walked_m"] for s in (0, 1)]
+    noisy = [walked(s, True)["walked_m"] for s in (0, 1)]
+    assert quiet[0] == quiet[1]  # no noise: the run is deterministic, seeds are copies
+    assert noisy[0] != noisy[1]  # sensor noise drawn from the seed: real repeats
+    row = walked(0, True, speed=0.4)
+    assert row["speed_mps"] == 0.4 and row["noise"] and row["events"] == []
+    assert row["walked_m"] < walked(0, True)["walked_m"]
