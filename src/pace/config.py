@@ -215,6 +215,7 @@ class Go1FinetuneConfig:
     entropy: float = 0.005
     init_std: float = 0.3
     robot: str = "go1"  # go1 or anymal_c
+    payload_layout: str = "top"  # where the load sits: top, panniers, top_front, top_high
     init: str = "pretrained"  # starting walker: Playground's Go1 policy, a .pt, or scratch
     job: str = ""  # a quincy job (e.g. A): some robots train on its routes
     route_share: float = 0.0  # share of robots walking the job's routes

@@ -532,9 +532,11 @@ class Go1Env(gym.Env):
             stand_still=float(np.sum(np.abs(q - self.default_pose))) * (1 - moving),
             termination=float(done),
             pose=float(np.exp(-np.sum((q - self.default_pose) ** 2 * np.tile([1, 1, 0.1], 4)))),
-            torques=float(np.sqrt(np.sum(torque**2)) + np.sum(np.abs(torque))),
+            # torque and power grow with size (x s^4 and x s^3.5 for a scaled robot): divide
+            # them out so a scaled robot is judged like the Go1 the reward was designed for
+            torques=float(np.sqrt(np.sum(torque**2)) + np.sum(np.abs(torque))) / self.scale**4,
             action_rate=float(np.sum((act - self.last_act) ** 2)),
-            energy=float(np.sum(np.abs(d.qvel[6:]) * np.abs(torque))),
+            energy=float(np.sum(np.abs(d.qvel[6:]) * np.abs(torque))) / self.scale**3.5,
             feet_slip=float(np.sum(np.sum(feet_v**2, axis=1) * contact)) * moving,
             feet_clearance=float(np.sum(np.abs(feet_z - self.MAX_FOOT_HEIGHT)
                                         * np.sqrt(np.linalg.norm(feet_v, axis=1)))),

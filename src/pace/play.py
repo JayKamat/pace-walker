@@ -834,8 +834,14 @@ def follow_route_go1(
     from pace.sim.go1 import FALL_UPRIGHT, route_command
 
     tile, xy, info = quincy_job(job, route)
-    env, _ = ROBOTS.get(robot)(load_frac, terrain=tile, max_steps=10**9,
-                               payload_layout=payload_layout)  # fmt: skip
+    env, _ = ROBOTS.get(robot)(
+        load_frac,
+        terrain=tile,
+        max_steps=10**9,
+        payload_layout=payload_layout,
+        visual=video is not None,
+    )  # no textures unless recording
+
     walker = WALKERS.get("go1_ppo")(env, policy)
     follower = RouteFollower(xy)
     dt = env.dt
