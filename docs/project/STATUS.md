@@ -241,6 +241,19 @@ but not its falls, and is not an overall gain; one seed.
 - The Go1 terrain grid is 5 cm on the training patches and 25 cm on the job A corridor.
 - Scripts behind the tables and videos: `data/interim/gold/scripts/` (not in git).
 
+## Go1 payload limit (PRELIMINARY, simulation only)
+
+Standing and walking with the fine-tuned Go1 (10 s at 0.8 m/s, flat): up to its own weight
+(12.7 kg) it walks normally; at 25 kg (2x) its body sags from 0.30 to 0.16 m and it falls; at
+50-100 kg it cannot stand. Its joint motors (24-36 N·m) are the limit, so heavier loads need a
+stronger or bigger robot, not more training.
+
+Heavy-load fine-tune (`go1_finetune.yaml` with `loads=[0.0, 1.5]`, from the seed-0 walker,
+2,000 iterations, 8.4 min, run `20261114_190225_go1_finetune`). 40 held-out Quincy patches,
+20 s at 0.8 m/s, share of walks that fell, before / after: 0 % load 18 / 8 %, 50 % 25 / 10 %,
+100 % 68 / 42 %, 150 % 100 / 68 %. On rough ground the Go1's practical limit is about half its
+weight; at its full weight it still falls in 4 of 10 walks.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

@@ -220,8 +220,14 @@ class Go1FinetuneConfig:
     route_share: float = 0.0  # share of robots walking the job's routes
 
     def validate(self) -> None:
-        _check_loads(self.loads)
-        _check_loads(self.eval_loads)
+        # heavy-load studies may go past the project's 0-40 % range, up to twice body mass
+        if (
+            not self.loads
+            or not self.eval_loads
+            or min(self.loads + self.eval_loads) < 0
+            or max(self.loads + self.eval_loads) > 2.0
+        ):
+            raise ValueError("loads must be within 0-2.0 of body mass for go1_finetune")
         if self.robot not in ("go1", "anymal_c"):
             raise ValueError("robot must be go1 or anymal_c")
         if self.robot != "go1" and self.init == "pretrained":
