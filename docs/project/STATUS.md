@@ -409,6 +409,27 @@ Job A least-cost, side packs, 75 kg, noisy seeds:
   needs a different policy (longer training or training from scratch on heavy loads, more compute)
   or a robot for which 75 kg is a smaller share of its own mass.
 
+## Contact-solver fix: most falls were a simulator shortcut (PRELIMINARY, simulation only)
+
+The Go1 scenes came from Playground's GPU setup, which runs MuJoCo's contact solver for 1
+Newton iteration per step (and only the feet touch the ground). For the heavy-lift robot with
+75 kg (about 160 kg in all) that is not accurate. Job A least-cost, 75 kg, cooled knees,
+fall-focused walker, 0.8 m/s, 100 runs each: 1 iteration 91 clean; 100 iterations 99; 2 ms step
+98; full-body ground contact 91 (no change); elliptic friction cone + 100 iterations 93. With 200
+more runs: 100 iterations 196, 100 iterations + 2 ms step 196. `pace.sim.go1` now uses MuJoCo's
+default solver effort (`SOLVER_ITERATIONS` 100, line search 50) for every Go1-family scene. On the
+CPU the solver stops once converged, so a job A walk takes no longer (5.5 s vs 6.5 s).
+Every Go1 result above this section used the 1-iteration solver; their fall rates are too high.
+
+Re-measured with the accurate solver (fall-focused walker, job A least-cost, side packs, 0.8 m/s,
+200 runs each, clean = no fall and no stall):
+
+- Today's motors (`go1_hl`, 145 N·m continuous): 40 kg 200/200, 45 kg 200/200, 50 / 55 / 60 kg
+  196/200 each. 45 kg had no falls in 200 trips.
+- Cooled knees (`go1_hl_cool`, 174 N·m continuous, HYPOTHETICAL): 65 kg 199/200, 75 kg 197/200,
+  80 kg 192/200, 85 kg 195/200.
+- Joint energy per trip is lower too (45 kg: 437 kJ vs 486 kJ with 1 iteration).
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
