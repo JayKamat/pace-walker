@@ -390,6 +390,25 @@ iteration-1500 checkpoint on job A.
   $12.5, energy 8 cents, falls $50; $1.25 per kg delivered. With these rates 50 kg per trip is
   cheaper per kg than 40 kg ($1.56) because the fall rate is the same.
 
+## 75 kg setup (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+Robot `go1_hl_cool`: `go1_hl` with joints that hold 174 N·m continuously instead of 145 N·m
+(+20 %, for example better cooling; 450 N·m peak unchanged). It is already the strongest electric
+joint found (RMD-X15-450), so the extra continuous torque is the what-if; no sourced part has it.
+Job A least-cost, side packs, 75 kg, noisy seeds:
+
+- Fall-focused heavy-lift walker, 0.8 m/s: 91 of 100 runs clean (0.09 falls per trip). Speed does
+  not help: 0.5 / 0.6 / 0.9 m/s give 91 / 87 / 82 of 100.
+- A fall-focused fine-tune on this robot (`configs/experiments/go1_hl75_zero_fall.yaml`, loads
+  51-86 kg, run `20261115_141415_go1_finetune`, 13 min) did not help: checkpoints at iterations
+  500-3000 were clean in 95 / 83 / 65 / 75 / 67 / 83 % of 60 runs each.
+- A balance reflex (stand still once the trunk tips past a threshold) changed nothing at three
+  thresholds: the falls are sudden. The trunk sinks and tips over in about 0.6 s on straight
+  ground, faster than a stop can act.
+- So with this walker, 75 kg is about 91-95 % fall-free per trip on job A. Getting closer to zero
+  needs a different policy (longer training or training from scratch on heavy loads, more compute)
+  or a robot for which 75 kg is a smaller share of its own mass.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
