@@ -175,3 +175,28 @@ def test_go1_route_seeds_differ_only_with_sensor_noise(monkeypatch):
     row = walked(0, True, speed=0.4)
     assert row["speed_mps"] == 0.4 and row["noise"] and row["events"] == []
     assert row["walked_m"] < walked(0, True)["walked_m"]
+    assert row["energy_j"] > 0 and row["peak_rms_nm"] == 0.0  # stock Go1 has no heat model
+
+
+def test_go1_route_takes_route_points_and_robot_what_ifs(monkeypatch):
+    import pace.play as play
+    from pace.sim.heightfield import grid_patch
+
+    def tiny_job(job, route):
+        tile = grid_patch(np.zeros((40, 40)), 1.0, 0, 0, 30.0, site="quincy")
+        return tile, np.array([[0.0, 0.0], [20.0, 0.0]]), {"p_fall": 0.01}
+
+    monkeypatch.setattr(play, "quincy_job", tiny_job)
+    xy = np.array([[0.0, 0.0], [5.0, 0.0], [5.0, 5.0]])
+    row = play.follow_route_go1(
+        "A",
+        "least_cost",
+        0.3,
+        0,
+        max_steps=100,
+        robot="go1_hl",
+        xy=xy,
+        robot_kwargs={"motor_rated_nm": 174.0},
+    )
+    assert row["route_m"] == 10.0 and np.isnan(row["plan_p_fall"])
+    assert row["peak_rms_nm"] > 0 and row["energy_j"] > 0

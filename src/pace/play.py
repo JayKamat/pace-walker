@@ -828,6 +828,8 @@ def follow_route_go1(
     payload_layout: str = "top",
     noise: bool = True,
     speed: float | None = None,
+    xy=None,
+    robot_kwargs: dict | None = None,
 ) -> dict:
     """``follow_route`` for the Go1: the policy is steered with turn-rate commands toward the
     route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
@@ -835,13 +837,22 @@ def follow_route_go1(
     ``noise`` adds Playground's sensor noise, drawn from ``seed``; without it the policy and
     the physics are deterministic and every seed gives the same run. ``speed`` is the forward
     command in m/s (default ``ROUTE_SPEED_MPS``). The row also lists where each fall and stall
-    happened (``events``: kind, meters along the route, x, y)."""
+    happened (``events``: kind, meters along the route, x, y), the joint energy (``energy_j``,
+    the ``configs/metrics.yaml`` definition at control rate) and the hottest joint's peak
+    running RMS torque (``peak_rms_nm``, robots with the heat model). ``xy`` follows these
+    route points (robot frame, meters) on the job's corridor instead of the named route.
+    ``robot_kwargs`` go to the robot factory (what-ifs such as ``motor_rated_nm``)."""
     from pace.registry import ROBOTS, WALKERS
     from pace.sim.go1 import FALL_UPRIGHT, ROUTE_SPEED_MPS, route_command
 
     speed = ROUTE_SPEED_MPS if speed is None else float(speed)
 
-    tile, xy, info = quincy_job(job, route)
+    tile, named_xy, info = quincy_job(job, route)
+    if xy is None:
+        xy = named_xy
+    else:
+        xy = np.asarray(xy, dtype=float)
+        info = {**info, "p_fall": float("nan")}  # the stand-in planner's estimate is for its route
     env, _ = ROBOTS.get(robot)(
         load_frac,
         terrain=tile,
@@ -849,6 +860,7 @@ def follow_route_go1(
         payload_layout=payload_layout,
         visual=video is not None,
         noise=noise,
+        **(robot_kwargs or {}),
     )  # no textures unless recording
 
     walker = WALKERS.get("go1_ppo")(env, policy)
@@ -856,7 +868,8 @@ def follow_route_go1(
     dt = env.dt
     env.reset(seed=seed)
     falls = stalls = k = 0
-    walked = assisted = 0.0
+    walked = assisted = energy = peak = 0.0
+    heat = getattr(env, "heat", None) if getattr(env, "motor_rated_nm", None) else None
     stall_i, stall_t = 0, 0.0
     events: list[tuple[str, float, float, float]] = []
 
@@ -887,6 +900,9 @@ def follow_route_go1(
             env.step(walker.act())
             k += 1
             walked += float(np.linalg.norm(env.data.qpos[:2] - before))
+            energy += float(np.sum(np.abs(env.data.qfrc_actuator[6:] * env.data.qvel[6:]))) * dt
+            if heat is not None:
+                peak = max(peak, float(np.sqrt(env.heat.max())))
             if video is not None and k % 4 == 0:
                 video.append(env.render())
             if env.upright() < FALL_UPRIGHT:
@@ -903,6 +919,7 @@ def follow_route_go1(
             "assisted_m": round(assisted, 1), "unaided_frac": round(1 - assisted / length, 3),
             "plan_p_fall": round(float(info["p_fall"]), 4),
             "speed_mps": speed, "noise": bool(noise), "events": events,
+            "energy_j": round(energy, 1), "peak_rms_nm": round(peak, 1),
         }  # fmt: skip
     finally:
         env.close()
