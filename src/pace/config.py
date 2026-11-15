@@ -230,8 +230,10 @@ class Go1FinetuneConfig:
             or max(self.loads + self.eval_loads) > 2.0
         ):
             raise ValueError("loads must be within 0-2.0 of body mass for go1_finetune")
-        if self.robot not in ("go1", "go1_go2knee", "go1_xl", "go1_hl", "anymal_c"):
-            raise ValueError("robot must be go1, go1_go2knee, go1_xl, go1_hl or anymal_c")
+        if self.robot not in ("go1", "go1_go2knee", "go1_xl", "go1_hl", "go1_hl_cool", "anymal_c"):
+            raise ValueError(
+                "robot must be go1, go1_go2knee, go1_xl, go1_hl, go1_hl_cool or anymal_c"
+            )
         if self.robot == "anymal_c" and self.init == "pretrained":
             raise ValueError("the pretrained policy is the Go1's; use init=scratch or a .pt")
         if not 0 <= self.route_share <= 1 or (self.route_share > 0 and not self.job):

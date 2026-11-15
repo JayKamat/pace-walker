@@ -215,3 +215,12 @@ def test_fall_upright_ends_episodes_at_the_route_run_tilt():
 
     assert not tipped(Go1Env(0.0, visual=False))  # default: only upside down ends it
     assert tipped(Go1Env(0.0, visual=False, fall_upright=FALL_UPRIGHT + 0.1))
+
+
+def test_cooled_heavy_lift_robot_holds_more_continuous_torque():
+    from pace.registry import ROBOTS
+
+    hl, _ = ROBOTS.get("go1_hl")(0.5, visual=False)
+    cool, _ = ROBOTS.get("go1_hl_cool")(0.5, visual=False)
+    assert cool.motor_rated_nm == pytest.approx(1.2 * hl.motor_rated_nm, rel=0.01)
+    assert cool.motor_peak_nm == hl.motor_peak_nm and cool.scale == hl.scale

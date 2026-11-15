@@ -10,7 +10,8 @@ Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
 - ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
-  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``go1_xl``, ``go1_hl``, ``anymal_c``.
+  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``go1_xl``, ``go1_hl``, ``go1_hl_cool``,
+  ``anymal_c``.
 - ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
   ``sac``, ``go1_ppo``.
 - ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
@@ -150,6 +151,17 @@ def _go1_hl(load_frac: float = 0.0, **env_kwargs):
     env_kwargs.setdefault("motor_peak_nm", X15_PEAK_NM)
     env_kwargs.setdefault("motor_rated_nm", X15_RATED_NM)
     return _go1(load_frac, **env_kwargs)
+
+
+HL_COOL_RATED_NM = 174.0  # what-if: X15-class joints holding 20 % more torque continuously
+
+
+@ROBOTS.register("go1_hl_cool")
+def _go1_hl_cool(load_frac: float = 0.0, **env_kwargs):
+    """HYPOTHETICAL heavy-lift Go1 for 75 kg loads: ``go1_hl`` with joints that hold 174 N·m
+    continuously instead of 145 N·m (+20 %, for example better cooling; 450 N·m peak)."""
+    env_kwargs.setdefault("motor_rated_nm", HL_COOL_RATED_NM)
+    return _go1_hl(load_frac, **env_kwargs)
 
 
 @ROBOTS.register("anymal_c")
