@@ -10,7 +10,7 @@ Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
 - ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
-  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``go1_xl``, ``anymal_c``.
+  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``go1_xl``, ``go1_hl``, ``anymal_c``.
 - ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
   ``sac``, ``go1_ppo``.
 - ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
@@ -131,6 +131,24 @@ def _go1_xl(load_frac: float = 0.0, **env_kwargs):
     """HYPOTHETICAL: the Go1 scaled 1.6x in length (about 52 kg, joint torques x 6.6), the size
     class of the Unitree B2. For heavy-load what-ifs; not a real robot's specs."""
     env_kwargs.setdefault("scale", GO1_XL_SCALE)
+    return _go1(load_frac, **env_kwargs)
+
+
+# Heavy-lift Go1 (HYPOTHETICAL): scaled until its knee needs the strongest electric joint
+# actuator found, MyActuator RMD-X15-450 (450 N·m peak, 145 N·m rated, 3.5 kg; reseller
+# listings), with a motor heat model holding each joint to the rated torque when hot.
+X15_PEAK_NM, X15_RATED_NM = 450.0, 145.0
+GO1_KNEE_NM = 35.55
+GO1_HL_SCALE = (X15_PEAK_NM / GO1_KNEE_NM) ** 0.25  # about 1.886 (about 86 kg)
+
+
+@ROBOTS.register("go1_hl")
+def _go1_hl(load_frac: float = 0.0, **env_kwargs):
+    """HYPOTHETICAL heavy-lift Go1: 1.89x, about 86 kg, RMD-X15-450-class motors on every joint
+    (450 N·m peak, 145 N·m continuous via a heat model)."""
+    env_kwargs.setdefault("scale", GO1_HL_SCALE)
+    env_kwargs.setdefault("motor_peak_nm", X15_PEAK_NM)
+    env_kwargs.setdefault("motor_rated_nm", X15_RATED_NM)
     return _go1(load_frac, **env_kwargs)
 
 

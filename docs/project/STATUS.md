@@ -282,6 +282,23 @@ robots fall less at the same payload share because the terrain is not scaled (ro
 relatively smaller); all sizes were commanded the same 0.8 m/s. Knee torque at 2.0x is
 569 N·m (35.55 x 16), beyond today's production quadrupeds that we know of.
 
+## Heavy-lift Go1 with real motor limits (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+Robot `go1_hl`: the Go1 scaled 1.886x (85.5 kg) so its knee needs the strongest electric joint
+actuator found, MyActuator RMD-X15-450 (450 N·m peak, 145 N·m rated, 3.5 kg; reseller listings),
+on every joint. Motor heat model in `Go1Env`: each joint may use peak torque, but once its running
+RMS torque (30 s time constant, an assumption) passes the rated 145 N·m it is held to 145 N·m
+until it cools to 90 % of that. Walker: the Go2-knee heavy walker, unchanged.
+
+- Flat, 30 s: 50 kg walks with joint RMS up to 122 N·m (below rated); 86 kg reaches the rated
+  limit; 130 kg falls.
+- 40 held-out Quincy patches, 20 s: fell 0 / 0 / 0 / 2 / 5 % at 0 / 25 / 50 / 75 / 100 kg.
+- Job A (3 seeds per row): least-cost 7.5 / 8.3 / 12.7 min with 0 / 0 / 48 falls at 0 / 50 / 75 kg;
+  shortest 9.7 / 10.0 / 14.2 min with 4 / 17 / 56 falls. Over an 8-13 min job the motors heat up
+  at 75 kg and hold to rated torque, so the practical job payload is about 50 kg.
+- A gentle PPO fine-tune with the heat model (lr 1e-4, run `20261115_004941_go1_finetune`) made
+  it worse (job A least-cost 50 kg: 2 falls, 75 kg: 90) and is not used.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

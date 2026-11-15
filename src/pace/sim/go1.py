@@ -248,8 +248,16 @@ class Go1Env(gym.Env):
                  payload_range: tuple[float, float] | None = None, start: str = "west",
                  render_mode: str | None = None, width: int = 640, height: int = 360,
                  visual: bool = True, rest_start: bool = False,
-                 knee_nm: float | None = None, scale: float = 1.0):  # fmt: skip
+                 knee_nm: float | None = None, scale: float = 1.0,
+                 motor_peak_nm: float | None = None, motor_rated_nm: float | None = None,
+                 thermal_tau_s: float = 30.0):  # fmt: skip
         import mujoco
+
+        # motor heat model: every joint may use ``motor_peak_nm`` in bursts, but once its
+        # running RMS torque (time constant ``thermal_tau_s``) passes ``motor_rated_nm`` it is
+        # held to the rated torque until it cools to 90 % of it
+        self.motor_peak_nm, self.motor_rated_nm = motor_peak_nm, motor_rated_nm
+        self.thermal_tau_s = thermal_tau_s
 
         self.scale = scale  # a geometrically scaled robot (hypothetical, see scale_spec)
         if scale != 1.0:
@@ -272,6 +280,10 @@ class Go1Env(gym.Env):
         self.render_mode, self._size = render_mode, (height, width)
         self._renderer = None
         m = self.model
+        if motor_peak_nm is not None:
+            m.actuator_forcerange[:] = np.array([-motor_peak_nm, motor_peak_nm])
+        self.heat = np.zeros(m.nu)  # running mean of torque squared, per joint
+        self.derated = np.zeros(m.nu, dtype=bool)
         if knee_nm is not None:  # stronger knee motors (e.g. the Go2's 45.43 N·m)
             for i in range(m.nu):
                 if "calf" in m.actuator(i).name or "KFE" in m.actuator(i).name:
@@ -360,6 +372,12 @@ class Go1Env(gym.Env):
         rng = self.np_random
         if self.randomize:
             self._randomize_physics()
+        if self.motor_rated_nm is not None:  # motors start cool (training: at a random heat)
+            self.heat[:] = 0.0
+            if self.randomize:  # episodes are short, so also practise with already-hot motors
+                self.heat[:] = rng.uniform(0.0, (1.1 * self.motor_rated_nm) ** 2)
+            self.derated[:] = np.sqrt(self.heat) > self.motor_rated_nm
+            self.model.actuator_forcerange[:] = np.array([-self.motor_peak_nm, self.motor_peak_nm])
         if self.payload_range is not None:
             self.payload_frac = float(rng.uniform(*self.payload_range))
             self.model.body_mass[self.payload_id] = self.payload_frac * self.robot_kg
@@ -385,6 +403,15 @@ class Go1Env(gym.Env):
         self.last_contact = np.zeros(4, dtype=bool)
         self.steps = 0
         return self.observation(), self._info()
+
+    def _update_heat(self) -> None:
+        tau = self.data.actuator_force
+        self.heat += CTRL_DT / self.thermal_tau_s * (tau**2 - self.heat)
+        rms = np.sqrt(self.heat)
+        self.derated = np.where(self.derated, rms > 0.9 * self.motor_rated_nm,
+                                rms > self.motor_rated_nm)  # fmt: skip
+        limit = np.where(self.derated, self.motor_rated_nm, self.motor_peak_nm)
+        self.model.actuator_forcerange[:, 0], self.model.actuator_forcerange[:, 1] = -limit, limit
 
     def _fallen(self) -> bool:
         """Episode-ending fall: Playground's rule for the Go1, upside down."""
@@ -420,6 +447,8 @@ class Go1Env(gym.Env):
         self.data.ctrl[:] = self.default_pose + ACTION_SCALE * a
         for _ in range(self.n_sub):
             mujoco.mj_step(self.model, self.data)
+        if self.motor_rated_nm is not None:
+            self._update_heat()
         self.steps += 1
         contact = self.contacts()
         first_contact = (self.air_time > 0) & (contact | self.last_contact)
