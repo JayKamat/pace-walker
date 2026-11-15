@@ -103,6 +103,47 @@ def strip_visuals(spec) -> None:
             spec.delete(mesh)
 
 
+def scale_spec(spec, s: float) -> None:
+    """Scale the robot by ``s`` in length, the way animals and robots scale (dynamic
+    similarity): lengths x s, masses x s^3, inertias x s^5, joint torques and stiffness x s^4,
+    damping x s^4.5. Joint angles are unchanged. The ground is not scaled."""
+    import numpy as np
+
+    if s == 1.0:
+        return
+    for b in spec.bodies:
+        if b.name == "world":
+            continue
+        b.pos = np.asarray(b.pos) * s
+        b.ipos = np.asarray(b.ipos) * s
+        b.mass = b.mass * s**3
+        b.inertia = np.asarray(b.inertia) * s**5
+    for g in spec.geoms:
+        if g.name == "floor":
+            continue
+        g.pos = np.asarray(g.pos) * s
+        g.size = np.asarray(g.size) * s
+        if not np.isnan(np.asarray(g.fromto)).any():
+            g.fromto = np.asarray(g.fromto) * s
+    for mesh in spec.meshes:
+        mesh.scale = np.asarray(mesh.scale) * s
+    for site in spec.sites:
+        site.pos = np.asarray(site.pos) * s
+        site.size = np.asarray(site.size) * s
+    for j in spec.joints:
+        j.pos = np.asarray(j.pos) * s
+        j.armature = j.armature * s**5
+        j.damping = j.damping * s**4.5
+        j.frictionloss = j.frictionloss * s**4
+    for a in spec.actuators:
+        a.forcerange = np.asarray(a.forcerange) * s**4
+    for k in spec.keys:
+        q = np.asarray(k.qpos).copy()
+        if q.size >= 3:
+            q[2] *= s
+            k.qpos = q
+
+
 def start_x(terrain: HeightTile, start: str = "west") -> float:
     """Where on the patch (meters east of its centre) the robot starts: ``START_MARGIN_M`` in
     from the west edge (walks and routes), or the centre (training, commands in any direction)."""
@@ -110,7 +151,8 @@ def start_x(terrain: HeightTile, start: str = "west") -> float:
 
 
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
-                start: str = "west", payload_body: bool = False, visual: bool = True):  # fmt: skip
+                start: str = "west", payload_body: bool = False, visual: bool = True,
+                scale: float = 1.0):  # fmt: skip
     """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
     starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
     always adds the box so its mass can be changed per episode)."""
@@ -125,6 +167,7 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     for a in [*spec.textures, *spec.hfields]:  # scene files sit next to the scene
         if a.file.startswith("assets/"):
             a.file = str(xmls / a.file)
+    scale_spec(spec, scale)
     robot_kg = sum(b.mass for b in spec.bodies)
     if not visual:
         strip_visuals(spec)
@@ -141,16 +184,16 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     if payload_frac > 0 or payload_body:
         # its own body: the trunk's inertia is given explicitly, so a geom added to the trunk
         # itself would not change its mass
-        box = spec.body(TRUNK).add_body(name="payload", pos=list(PAYLOAD_POS_M))
-        box.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=list(PAYLOAD_SIZE_M),
+        box = spec.body(TRUNK).add_body(name="payload", pos=[v * scale for v in PAYLOAD_POS_M])
+        box.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[v * scale for v in PAYLOAD_SIZE_M],
                      mass=payload_frac * robot_kg, contype=0, conaffinity=0,
                      rgba=[0.9, 0.45, 0.1, 1])  # fmt: skip
     m = spec.compile()
     m.opt.timestep = SIM_DT
     m.opt.ccd_iterations = 20
-    m.dof_damping[6:] = KD
-    m.actuator_gainprm[:, 0] = KP
-    m.actuator_biasprm[:, 1] = -KP
+    m.dof_damping[6:] = KD * scale**4.5
+    m.actuator_gainprm[:, 0] = KP * scale**4
+    m.actuator_biasprm[:, 1] = -KP * scale**4
     m.vis.headlight.ambient[:] = 0.45
     m.vis.headlight.diffuse[:] = 0.6
     return m
@@ -189,7 +232,7 @@ class Go1Env(gym.Env):
     CAMERA_M = 1.6  # render distance
 
     def _build(self, payload_frac, terrain, start, payload_body):
-        return build_model(payload_frac, terrain, start, payload_body, self.visual)
+        return build_model(payload_frac, terrain, start, payload_body, self.visual, self.scale)
 
     def _setup_sensors(self, m) -> None:
         self.imu = m.site("imu").id
@@ -205,8 +248,14 @@ class Go1Env(gym.Env):
                  payload_range: tuple[float, float] | None = None, start: str = "west",
                  render_mode: str | None = None, width: int = 640, height: int = 360,
                  visual: bool = True, rest_start: bool = False,
-                 knee_nm: float | None = None):  # fmt: skip
+                 knee_nm: float | None = None, scale: float = 1.0):  # fmt: skip
         import mujoco
+
+        self.scale = scale  # a geometrically scaled robot (hypothetical, see scale_spec)
+        if scale != 1.0:
+            self.MAX_FOOT_HEIGHT = type(self).MAX_FOOT_HEIGHT * scale
+            self.TORSO_JITTER_KG = type(self).TORSO_JITTER_KG * scale**3
+            self.CAMERA_M = type(self).CAMERA_M * scale
 
         self.rest_start = rest_start  # True: start at rest (walk table, routes)
         self.visual = visual  # False: no textures or visual meshes (training, evaluation)

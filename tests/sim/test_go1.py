@@ -136,3 +136,18 @@ def test_anymal_stands_with_payload_and_reads_its_own_sensors():
         assert np.allclose(env.gravity(), [0, 0, -1], atol=0.1)
     finally:
         env.close()
+
+
+def test_scaled_go1_follows_the_scaling_rules():
+    from pace.sim.go1 import Go1Env
+
+    base, big = Go1Env(visual=False), Go1Env(visual=False, scale=1.6)
+    assert big.robot_kg == pytest.approx(base.robot_kg * 1.6**3, rel=1e-3)
+    assert big.model.actuator_forcerange[2, 1] == pytest.approx(
+        base.model.actuator_forcerange[2, 1] * 1.6**4, rel=1e-3
+    )
+    assert big.home[2] == pytest.approx(base.home[2] * 1.6)
+    big.reset(seed=0)
+    for _ in range(50):
+        _, _, term, _, _ = big.step(np.zeros(12))
+    assert not term and big.upright() > 0.95

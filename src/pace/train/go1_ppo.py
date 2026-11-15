@@ -64,6 +64,10 @@ def make_env(spec: dict) -> Go1Env:
     cls, extra = Go1Env, {}
     if spec.get("robot", "go1") == "anymal_c":
         from pace.sim.anymal import AnymalEnv as cls
+    elif spec.get("robot") == "go1_xl":
+        from pace.registry import GO1_XL_SCALE
+
+        extra["scale"] = GO1_XL_SCALE
     elif spec.get("robot") == "go1_go2knee":
         from pace.registry import GO2_KNEE_NM
 

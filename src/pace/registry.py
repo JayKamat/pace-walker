@@ -10,7 +10,7 @@ Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
 - ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
-  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``anymal_c``.
+  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``go1_xl``, ``anymal_c``.
 - ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
   ``sac``, ``go1_ppo``.
 - ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
@@ -120,6 +120,17 @@ def _go1_go2knee(load_frac: float = 0.0, **env_kwargs):
     """The Go1 with the Go2's stronger knee motors (45.43 vs 35.55 N·m), same body: a realistic
     one-part upgrade for heavier loads."""
     env_kwargs.setdefault("knee_nm", GO2_KNEE_NM)
+    return _go1(load_frac, **env_kwargs)
+
+
+GO1_XL_SCALE = 1.6  # length scale of the hypothetical Go1-XL (about 52 kg)
+
+
+@ROBOTS.register("go1_xl")
+def _go1_xl(load_frac: float = 0.0, **env_kwargs):
+    """HYPOTHETICAL: the Go1 scaled 1.6x in length (about 52 kg, joint torques x 6.6), the size
+    class of the Unitree B2. For heavy-load what-ifs; not a real robot's specs."""
+    env_kwargs.setdefault("scale", GO1_XL_SCALE)
     return _go1(load_frac, **env_kwargs)
 
 

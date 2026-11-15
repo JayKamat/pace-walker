@@ -824,6 +824,7 @@ def follow_route_go1(
     policy: str = "pretrained",
     max_steps: int = 300_000,
     video: list | None = None,
+    robot: str = "go1",
 ) -> dict:
     """``follow_route`` for the Go1: the policy is steered with turn-rate commands toward the
     route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
@@ -832,7 +833,7 @@ def follow_route_go1(
     from pace.sim.go1 import FALL_UPRIGHT, route_command
 
     tile, xy, info = quincy_job(job, route)
-    env, _ = ROBOTS.get("go1")(load_frac, terrain=tile, max_steps=10**9)
+    env, _ = ROBOTS.get(robot)(load_frac, terrain=tile, max_steps=10**9)
     walker = WALKERS.get("go1_ppo")(env, policy)
     follower = RouteFollower(xy)
     dt = env.dt

@@ -263,6 +263,17 @@ so the gain is the upgrade and the extra training together. The flat-ground "can
 25 kg" result above was the earlier walker: the heavy-load walker carries 25 kg on flat ground
 with stock knees; it falls from about 32 kg.
 
+## Go1-XL: a scaled Go1 carrying 50 kg (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+Robot `go1_xl`: the Go1 scaled 1.6x in length by dynamic similarity (`pace.sim.go1.scale_spec`:
+masses x s^3, inertias x s^5, torques and stiffness x s^4), 52.2 kg, knee 233 N·m. Not a real
+product; the Unitree B2 is the nearest real size class. The Go2-knee heavy walker (run
+`20261114_193505_go1_finetune`) controls it with no extra training. 40 held-out Quincy patches,
+20 s at 0.8 m/s: fell 0 / 0 / 2 / 25 % with 0 / 25 / 50 / 75 kg, 15.3 / 15.0 / 14.5 / 11.4 m.
+A PPO fine-tune on the XL (run `20261114_195942_go1_finetune`) made it worse (78-100 % falls)
+and is not used. Job A, 3 seeds per row: least-cost 7.7 / 7.7 / 7.8 min with 0 falls at
+0 / 25 / 50 kg; shortest 11.0 / 10.4 / 8.9 min with 3 / 8 / 19 falls.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
