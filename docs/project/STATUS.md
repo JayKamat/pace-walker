@@ -317,14 +317,47 @@ fine-tuned walker with side packs on job A least-cost:
 - 75 kg, 10 runs per speed: falls / stalls per run 2.9 / 45.6, 3.7 / 32.0, 4.2 / 14.6, 5.4 / 7.8,
   6.1 / 4.5 at 0.4 / 0.5 / 0.6 / 0.7 / 0.8 m/s; no run is clean, and slowing down adds stalls.
 - Why: the hottest knee passes the rated 145 N·m within the first 30 m and stays held to 145 N·m
-  for the whole job. The failures cluster on the climb out of the start (15 m up in the first
-  60 m) and on the descent before the goal.
+  for the whole job. The failures cluster on the climb out of the start (about 3-4 m up in the
+  first 60 m, grades up to about 17 deg) and on the long descent before the goal (about 17 m down).
 - Clean runs (0 falls and 0 stalls), 0.7 / 0.8 m/s: 40 kg 30/30, 30/30; 45 kg 30/30, 30/30;
   50 kg 28/30, 7/10 (0.6 m/s: 29/30); 55 kg 25/30, 8/10 (0.6 m/s: 26/30); 60 kg 6/10, 1/10;
   65 and 70 kg 0/10.
-- **Locked setting: 45 kg in side packs at 0.8 m/s on the least-cost route: 30/30 clean runs,
-  7.7 min each (0.7 m/s is also 30/30, 8.8 min).**
-  Even at 45 kg the hottest knee runs at about 140 N·m, close to the rated 145 N·m.
+- Even at 45 kg the hottest knee runs at about 140 N·m, close to the rated 145 N·m.
+- **Revised with 100 more seeds per setting (see the cost section below): 45 kg is not fall-free
+  (0.7 m/s: 96 of 100 clean, 0.8 m/s: 95 of 100). The locked setting is 40 kg in side packs on
+  the least-cost route at 0.7 m/s: 130 of 130 clean runs, 8.7 min each.**
+
+## Cost per job and route choice, job A (PROTOTYPE, ESTIMATE prices, simulation only)
+
+Prototype of the `configs/metrics.yaml` cost formula in `data/interim/cost/` (`pace.cost` and
+`pace.planner` are still stubs): cost per trip = hours x (robot + operator) + kWh x price +
+falls x C_fall; hours = loaded walk + empty walk back + 5 operator minutes per fall or stall.
+Prices (`data/interim/cost/prices_estimate.yaml`): electricity $0.1453/kWh (EIA, US commercial,
+July 2026); robot $85,900 (Unitree B2 reseller list price) over 10,000 h + 50 % upkeep
+(ASSUMPTION), so $12.89/h; operator $35.53/h (O*NET robotics technicians, BLS May 2025); battery
+kWh = joint energy / 0.5 (ASSUMPTION); C_fall $2,000 (ASSUMPTION, swept $500-10,000). The walk
+back is simulated on the same route at 0 kg in the forward direction (ESTIMATE).
+
+- Candidate routes: the stand-in planner's grid with 7 edge-cost settings (length, slope risk
+  weights 0-1000, uphill and downhill penalties) gave 7 distinct routes, 360-562 m. The 562 m
+  climb-averse route left the simulated corridor and is dropped. The route-following call now
+  takes any route (`follow_route_go1(xy=...)`), logs joint energy (`energy_j`) and peak motor
+  heat (`peak_rms_nm`), and takes robot what-ifs (`robot_kwargs`).
+- Heavy-lift Go1, side packs, best walker, noisy seeds: shortest (360 m, 19 m of climbing) and
+  risk30 (388 m) are never clean at 45 kg. The five safe routes (least-cost, risk300, risk1000,
+  climb10/climb30; 393-398 m, 3.4-4.3 m climb) perform alike: clean runs fall from about 96-100 %
+  at 40-45 kg to 90 % at 50-55 kg, 56-80 % at 60 kg and 0-40 % at 65 kg. Route choice removes
+  the dangerous routes but does not lift the payload ceiling; motor heat does.
+- Per trip at 0.7 m/s on the safe routes (pooled): time costs $13.4-14.4 and energy 7-8 cents;
+  falls dominate. Expected $ per kg delivered with C_fall $2,000: 40 kg $0.59 (199 of 200
+  clean), 45 kg $1.72, 50 kg $3.78, 55 kg $3.90, 60 kg $11.11. Today the cheapest and safest
+  payload is 40 kg; a 90 kg job is cheaper as three 40 kg trips than as two 45 kg trips.
+- What-if, HYPOTHETICAL: knee motors that hold 174 N·m continuously (+20 %, for example better
+  cooling; the 450 N·m peak unchanged), least-cost route, 0.7 m/s, 120 runs each: clean 120/120
+  at 50 kg, 117/120 at 60 and 70 kg, 118/120 at 75 kg, 76/100 at 80 kg. $ per kg: 50 kg $0.27,
+  75 kg $0.63. +40 % (203 N·m) gives the same results up to 75 kg and is 20/20 at 80 kg. A residual 1-3 % of
+  runs with one fall remains at every payload above 50 kg; it is spread along the route, not tied
+  to one spot.
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
