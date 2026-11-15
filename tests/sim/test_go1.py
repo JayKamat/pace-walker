@@ -200,3 +200,18 @@ def test_go1_route_takes_route_points_and_robot_what_ifs(monkeypatch):
     )
     assert row["route_m"] == 10.0 and np.isnan(row["plan_p_fall"])
     assert row["peak_rms_nm"] > 0 and row["energy_j"] > 0
+
+
+def test_fall_upright_ends_episodes_at_the_route_run_tilt():
+    from pace.sim.go1 import FALL_UPRIGHT, Go1Env
+
+    def tipped(env):
+        env.reset(seed=0)
+        env.data.qpos[3:7] = [np.cos(0.6), np.sin(0.6), 0.0, 0.0]  # rolled ~69 deg
+        import mujoco
+
+        mujoco.mj_forward(env.model, env.data)
+        return env.step(np.zeros(12))[2]
+
+    assert not tipped(Go1Env(0.0, visual=False))  # default: only upside down ends it
+    assert tipped(Go1Env(0.0, visual=False, fall_upright=FALL_UPRIGHT + 0.1))

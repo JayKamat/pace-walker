@@ -89,7 +89,8 @@ def make_env(spec: dict) -> Go1Env:
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
                   max_steps=spec.get("max_steps", 1000),
-                  visual=spec.get("visual", False))  # fmt: skip
+                  visual=spec.get("visual", False),
+                  fall_upright=spec.get("fall_upright", 0.0))  # fmt: skip
 
 
 class RouteTask:
@@ -377,11 +378,13 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  eval_patches: int = 10, eval_loads=(0.0, 0.2, 0.4), seed: int = 0,
                  lr: float = 3e-4, entropy: float = 0.005, init_std: float = 0.3,
                  init: str = "pretrained", routes_file: str = "", route_share: float = 0.0,
-                 robot: str = "go1", payload_layout: str = "top",
+                 robot: str = "go1", payload_layout: str = "top", fall_upright: float = 0.0,
                  echo=print) -> list[dict]:  # fmt: skip
     """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
     ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
-    fresh network (e.g. ``robot="anymal_c"``). Writes ``curve.csv`` (evaluations),
+    fresh network (e.g. ``robot="anymal_c"``). ``fall_upright`` > 0 ends training episodes at
+    that tilt (``FALL_UPRIGHT`` = the route-run fall rule) instead of only upside down.
+    Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
     from rsl_rl.runners import OnPolicyRunner
@@ -409,13 +412,14 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
             specs.append(dict(robot=robot, payload_layout=payload_layout,
                               routes_file=str(routes_file), payload_range=tuple(loads),
                               randomize=True, noise=True, random_yaw=False, start="west",
-                              max_steps=1000))  # fmt: skip
+                              max_steps=1000, fall_upright=fall_upright))  # fmt: skip
             continue
         flat = u < route_share + flat_share * (1 - route_share)
         specs.append(dict(robot=robot, payload_layout=payload_layout, window=str(window),
                           patch=None if flat else train_patches[i],
                           size_m=patch_m,
-                          payload_range=tuple(loads), randomize=True, noise=True))  # fmt: skip
+                          payload_range=tuple(loads), randomize=True, noise=True,
+                          fall_upright=fall_upright))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
                     seed)  # fmt: skip
     rows: list[dict] = []

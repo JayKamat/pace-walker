@@ -219,6 +219,7 @@ class Go1FinetuneConfig:
     init: str = "pretrained"  # starting walker: Playground's Go1 policy, a .pt, or scratch
     job: str = ""  # a quincy job (e.g. A): some robots train on its routes
     route_share: float = 0.0  # share of robots walking the job's routes
+    fall_upright: float = 0.0  # end episodes at this tilt (0.3: route-run fall rule)
 
     def validate(self) -> None:
         # heavy-load studies may go past the project's 0-40 % range, up to twice body mass
@@ -237,6 +238,8 @@ class Go1FinetuneConfig:
             raise ValueError("route_share must be within 0-1 and needs a job")
         if len(self.loads) != 2 or self.loads[0] > self.loads[1]:
             raise ValueError("loads must be [low, high]")
+        if not 0 <= self.fall_upright < 1:
+            raise ValueError("fall_upright must be within 0-1")
         if min(self.iterations, self.num_envs, self.workers, self.steps_per_env,
                self.eval_every, self.eval_patches) < 1:  # fmt: skip
             raise ValueError(

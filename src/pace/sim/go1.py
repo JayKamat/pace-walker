@@ -282,10 +282,14 @@ class Go1Env(gym.Env):
                  visual: bool = True, rest_start: bool = False,
                  knee_nm: float | None = None, scale: float = 1.0,
                  motor_peak_nm: float | None = None, motor_rated_nm: float | None = None,
-                 thermal_tau_s: float = 30.0, payload_layout: str = "top"):  # fmt: skip
+                 thermal_tau_s: float = 30.0, payload_layout: str = "top",
+                 fall_upright: float = 0.0):  # fmt: skip
         import mujoco
 
         self.payload_layout = payload_layout
+        # an episode ends when the trunk's up-vector z drops below this: 0 is Playground's
+        # rule (upside down); FALL_UPRIGHT (0.3, ~70 deg) matches how route runs count a fall
+        self.fall_upright = float(fall_upright)
 
         # motor heat model: every joint may use ``motor_peak_nm`` in bursts, but once its
         # running RMS torque (time constant ``thermal_tau_s``) passes ``motor_rated_nm`` it is
@@ -448,8 +452,9 @@ class Go1Env(gym.Env):
         self.model.actuator_forcerange[:, 0], self.model.actuator_forcerange[:, 1] = -limit, limit
 
     def _fallen(self) -> bool:
-        """Episode-ending fall: Playground's rule for the Go1, upside down."""
-        return bool(self.sensor("upvector")[2] < 0.0)
+        """Episode-ending fall: by default Playground's rule for the Go1 (upside down); with
+        ``fall_upright`` set, any tilt past it (e.g. ``FALL_UPRIGHT``, the route-run rule)."""
+        return bool(self.sensor("upvector")[2] < self.fall_upright)
 
     def place(self, x: float, y: float, yaw: float) -> None:
         """Stand the robot up at (x, y) facing ``yaw``, at rest (route runs: after a fall)."""
