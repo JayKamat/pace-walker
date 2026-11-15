@@ -359,6 +359,37 @@ back is simulated on the same route at 0 kg in the forward direction (ESTIMATE).
   runs with one fall remains at every payload above 50 kg; it is spread along the route, not tied
   to one spot.
 
+## Fall-focused heavy-lift walker, power, range and $ per job (PRELIMINARY, simulation only)
+
+Training episodes used to end only when the robot was upside down, while route runs count a fall
+at about 70 deg tilt, so near-falls cost the policy almost nothing. `fall_upright` (Go1Env,
+`go1_finetune`) ends training episodes at the route-run tilt. Run `20261115_113954_go1_finetune`
+(`configs/experiments/go1_hl_zero_fall.yaml`, 3,000 iterations, 14 min): HYPOTHETICAL `go1_hl`,
+side packs, heat model, loads 26-68 kg, a fifth of the robots on job A's routes (more passed the
+12 GB memory budget), start = the best heavy-lift walker. Its final walker beat its
+iteration-1500 checkpoint on job A.
+
+- Job A least-cost, 0.7 m/s, noisy seeds, 240 runs per load (old walker in brackets): clean
+  (0 falls, 0 stalls) 40 kg 98.3 % (99-100 %), 45 kg 95.8 % (96 %), 50 kg 96.7 % (90 %),
+  55 kg 95 % in 40 runs (89 %), 60 kg 75 % in 40 runs (56 %). No stalls at any load. Slower:
+  9.6 min vs 8.7.
+- Zero falls is not reached: about 2.5 % of trips at 40-50 kg have one fall, spread along the
+  route. Six of them were at a 20-28 deg drop beside the goal that the 2 m planning grid does
+  not see; a 0.5 m lidar re-plan of the route's band (`data/interim/cost/scripts/local_refine.py`)
+  removes those (max slope under the route 22.6 -> 18.0 deg) but the overall rate stays the same
+  (40 kg 98/100, 50 kg 93/100).
+- Speed (40 runs each, 40 and 50 kg, 0.5-0.9 m/s): the fall rate does not change with speed, and
+  faster uses less energy per trip (joint energy 508 -> 481 kJ at 40 kg) because standing under
+  load costs power every second. Best: 0.8-0.9 m/s.
+- Power and range (ESTIMATE, battery kWh = joint energy / 0.5): about 1.7 kW at 0.7 m/s, 2.1 kW at
+  0.9 m/s; 0.70-0.74 kWh per loaded km, so 2.4-2.6 km per charge on a B2-class 2.25 kWh battery
+  with 20 % reserve. Calibrated instead to the Unitree B2's published range (>15 km with 20 kg,
+  1.875 Wh per km per kg): 7.1 km loaded with 50 kg. The simulator's joint energy counts braking
+  work as spent, so the first figure is pessimistic.
+- $ per trip at 50 kg, 0.9 m/s (prices as in the cost section, falls at the pooled 2.5 %): time
+  $12.5, energy 8 cents, falls $50; $1.25 per kg delivered. With these rates 50 kg per trip is
+  cheaper per kg than 40 kg ($1.56) because the fall rate is the same.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
