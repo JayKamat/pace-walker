@@ -254,6 +254,15 @@ Heavy-load fine-tune (`go1_finetune.yaml` with `loads=[0.0, 1.5]`, from the seed
 100 % 68 / 42 %, 150 % 100 / 68 %. On rough ground the Go1's practical limit is about half its
 weight; at its full weight it still falls in 4 of 10 walks.
 
+Knee upgrade (robot `go1_go2knee`: the Go2's 45.43 N·m knee motors from MuJoCo Menagerie
+instead of the Go1's 35.55; same body), fine-tuned from the heavy-load walker for loads 0-200 %
+(2,000 iterations, 8.2 min, run `20261114_193505_go1_finetune`). 40 held-out Quincy patches,
+share fallen, stock knees / Go2 knees: 0 % 8 / 2 %, 50 % 10 / 8 %, 100 % 42 / 25 %,
+150 % 68 / 62 %, 200 % 95 / 82 %. The Go2-knee walker also had 2,000 more training iterations,
+so the gain is the upgrade and the extra training together. The flat-ground "cannot stand at
+25 kg" result above was the earlier walker: the heavy-load walker carries 25 kg on flat ground
+with stock knees; it falls from about 32 kg.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

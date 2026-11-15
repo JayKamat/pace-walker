@@ -204,7 +204,8 @@ class Go1Env(gym.Env):
                  max_steps: int = 1000, random_yaw: bool | None = None,
                  payload_range: tuple[float, float] | None = None, start: str = "west",
                  render_mode: str | None = None, width: int = 640, height: int = 360,
-                 visual: bool = True, rest_start: bool = False):  # fmt: skip
+                 visual: bool = True, rest_start: bool = False,
+                 knee_nm: float | None = None):  # fmt: skip
         import mujoco
 
         self.rest_start = rest_start  # True: start at rest (walk table, routes)
@@ -222,6 +223,10 @@ class Go1Env(gym.Env):
         self.render_mode, self._size = render_mode, (height, width)
         self._renderer = None
         m = self.model
+        if knee_nm is not None:  # stronger knee motors (e.g. the Go2's 45.43 N·m)
+            for i in range(m.nu):
+                if "calf" in m.actuator(i).name or "KFE" in m.actuator(i).name:
+                    m.actuator_forcerange[i] = (-knee_nm, knee_nm)
         self.home = m.keyframe(self.HOME_KEY).qpos.copy()
         self.default_pose = self.home[7:].copy()
         lo, hi = m.jnt_range[1:].T

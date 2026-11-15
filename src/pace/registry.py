@@ -10,7 +10,7 @@ Then ``pace walk-log --walker sac`` picks it up. Built-ins are registered at the
 this file with lazy imports, so importing the registry never loads MuJoCo.
 
 - ``ROBOTS``: ``(load_frac=0.0, **env_kwargs) -> (env, info)``; built-in ``leaper``,
-  ``leaper_phys``, ``go1``, ``go1_rand``, ``anymal_c``.
+  ``leaper_phys``, ``go1``, ``go1_rand``, ``go1_go2knee``, ``anymal_c``.
 - ``WALKERS``: ``(env, setting) -> Walker`` (``pace.core.protocols``); built-in ``cpg``,
   ``sac``, ``go1_ppo``.
 - ``TERRAINS``: ``(**kwargs) -> TileGrid | None`` (None = the model's flat floor); ``flat``.
@@ -109,6 +109,17 @@ def _go1_rand(load_frac: float = 0.0, **env_kwargs):
     link masses +-10 %, +-1 kg on the body, centre of mass, joint offsets), so seeds differ:
     for walk-table data where falls should be a chance, not a certainty."""
     env_kwargs.setdefault("randomize", True)
+    return _go1(load_frac, **env_kwargs)
+
+
+GO2_KNEE_NM = 45.43  # Unitree Go2 knee motor limit, MuJoCo Menagerie unitree_go2/go2.xml
+
+
+@ROBOTS.register("go1_go2knee")
+def _go1_go2knee(load_frac: float = 0.0, **env_kwargs):
+    """The Go1 with the Go2's stronger knee motors (45.43 vs 35.55 N·m), same body: a realistic
+    one-part upgrade for heavier loads."""
+    env_kwargs.setdefault("knee_nm", GO2_KNEE_NM)
     return _go1(load_frac, **env_kwargs)
 
 

@@ -61,10 +61,14 @@ def make_env(spec: dict) -> Go1Env:
         d = np.load(spec["window"])
         r, c = spec["patch"]
         terrain = grid_patch(d["z"], float(d["cell_m"]), r, c, spec["size_m"], site="quincy")
-    cls = Go1Env
+    cls, extra = Go1Env, {}
     if spec.get("robot", "go1") == "anymal_c":
         from pace.sim.anymal import AnymalEnv as cls
-    return cls(terrain=terrain, payload_range=spec.get("payload_range"),
+    elif spec.get("robot") == "go1_go2knee":
+        from pace.registry import GO2_KNEE_NM
+
+        extra["knee_nm"] = GO2_KNEE_NM
+    return cls(**extra, terrain=terrain, payload_range=spec.get("payload_range"),
                   payload_frac=spec.get("payload_frac", 0.0), command=spec.get("command"),
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
