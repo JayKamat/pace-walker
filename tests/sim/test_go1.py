@@ -168,8 +168,8 @@ def test_go1_route_seeds_differ_only_with_sensor_noise(monkeypatch):
             "A", "least_cost", 0.1, seed, max_steps=150, noise=noise, speed=speed
         )
 
-    quiet = [walked(s, False)["walked_m"] for s in (0, 1)]
-    noisy = [walked(s, True)["walked_m"] for s in (0, 1)]
+    quiet = [walked(s, False)["energy_j"] for s in (0, 1)]  # energy: finer than walked_m
+    noisy = [walked(s, True)["energy_j"] for s in (0, 1)]
     assert quiet[0] == quiet[1]  # no noise: the run is deterministic, seeds are copies
     assert noisy[0] != noisy[1]  # sensor noise drawn from the seed: real repeats
     row = walked(0, True, speed=0.4)
@@ -224,3 +224,10 @@ def test_cooled_heavy_lift_robot_holds_more_continuous_torque():
     cool, _ = ROBOTS.get("go1_hl_cool")(0.5, visual=False)
     assert cool.motor_rated_nm == pytest.approx(1.2 * hl.motor_rated_nm, rel=0.01)
     assert cool.motor_peak_nm == hl.motor_peak_nm and cool.scale == hl.scale
+
+
+def test_go1_scenes_use_full_contact_solver_effort():
+    from pace.sim.go1 import SOLVER_ITERATIONS, Go1Env
+
+    env = Go1Env(0.0, visual=False)
+    assert env.model.opt.iterations == SOLVER_ITERATIONS >= 50  # not Playground's GPU setting of 1

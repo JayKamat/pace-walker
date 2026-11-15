@@ -34,6 +34,10 @@ GO1_TASK = "rss2025/mujoco_playground/_src/locomotion/go1/xmls"
 GO1_ONNX = "rss2025/mujoco_playground/experimental/sim2sim/onnx/go1_policy.onnx"
 
 CTRL_DT, SIM_DT = 0.02, 0.004
+# Contact solver effort. Playground's GPU scenes use 1 Newton iteration for speed; on the CPU the
+# solver stops early once converged, so MuJoCo's defaults cost no wall time here. With 1 iteration
+# the heavy-lift robot at 75 kg fell in 9 of 100 job A walks, with these 1 of 100 (2026-11 check).
+SOLVER_ITERATIONS, SOLVER_LS_ITERATIONS = 100, 50
 ACTION_SCALE = 0.5
 KP, KD = 35.0, 0.5
 FEET = ("FR", "FL", "RR", "RL")
@@ -222,6 +226,7 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     m = spec.compile()
     m.opt.timestep = SIM_DT
     m.opt.ccd_iterations = 20
+    m.opt.iterations, m.opt.ls_iterations = SOLVER_ITERATIONS, SOLVER_LS_ITERATIONS
     m.dof_damping[6:] = KD * scale**4.5
     m.actuator_gainprm[:, 0] = KP * scale**4
     m.actuator_biasprm[:, 1] = -KP * scale**4
