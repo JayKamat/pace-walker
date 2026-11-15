@@ -150,9 +150,24 @@ def start_x(terrain: HeightTile, start: str = "west") -> float:
     return 0.0 if start == "center" else -terrain.half_m + START_MARGIN_M
 
 
+# where the load sits (Go1 units, scaled with the robot): (x, y, z, half sizes) per box, mass
+# shared equally. "top": one box on the back (default); "panniers": two packs hanging low on the
+# sides, like a pack animal's saddle bags; "top_front": the box 10 cm forward of the centre;
+# "top_high": a tall stack, 20 cm up.
+PAYLOAD_LAYOUTS = {
+    "top": [((0.0, 0.0, 0.09), (0.10, 0.07, 0.04))],
+    "panniers": [
+        ((0.0, 0.09, -0.01), (0.10, 0.03, 0.05)),
+        ((0.0, -0.09, -0.01), (0.10, 0.03, 0.05)),
+    ],
+    "top_front": [((0.10, 0.0, 0.09), (0.10, 0.07, 0.04))],
+    "top_high": [((0.0, 0.0, 0.20), (0.10, 0.07, 0.04))],
+}
+
+
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
                 start: str = "west", payload_body: bool = False, visual: bool = True,
-                scale: float = 1.0):  # fmt: skip
+                scale: float = 1.0, payload_layout: str = "top"):  # fmt: skip
     """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
     starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
     always adds the box so its mass can be changed per episode)."""
@@ -197,10 +212,13 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     if payload_frac > 0 or payload_body:
         # its own body: the trunk's inertia is given explicitly, so a geom added to the trunk
         # itself would not change its mass
-        box = spec.body(TRUNK).add_body(name="payload", pos=[v * scale for v in PAYLOAD_POS_M])
-        box.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[v * scale for v in PAYLOAD_SIZE_M],
-                     mass=payload_frac * robot_kg, contype=0, conaffinity=0,
-                     rgba=[0.9, 0.45, 0.1, 1])  # fmt: skip
+        boxes = PAYLOAD_LAYOUTS[payload_layout]
+        body = spec.body(TRUNK).add_body(name="payload", pos=[0.0, 0.0, 0.0])
+        for pos, half in boxes:
+            body.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, pos=[v * scale for v in pos],
+                          size=[v * scale for v in half],
+                          mass=max(payload_frac * robot_kg, 1e-6) / len(boxes),
+                          contype=0, conaffinity=0, rgba=[0.9, 0.45, 0.1, 1])  # fmt: skip
     m = spec.compile()
     m.opt.timestep = SIM_DT
     m.opt.ccd_iterations = 20
@@ -245,7 +263,8 @@ class Go1Env(gym.Env):
     CAMERA_M = 1.6  # render distance
 
     def _build(self, payload_frac, terrain, start, payload_body):
-        return build_model(payload_frac, terrain, start, payload_body, self.visual, self.scale)
+        return build_model(payload_frac, terrain, start, payload_body, self.visual, self.scale,
+                           self.payload_layout)  # fmt: skip
 
     def _setup_sensors(self, m) -> None:
         self.imu = m.site("imu").id
@@ -263,8 +282,10 @@ class Go1Env(gym.Env):
                  visual: bool = True, rest_start: bool = False,
                  knee_nm: float | None = None, scale: float = 1.0,
                  motor_peak_nm: float | None = None, motor_rated_nm: float | None = None,
-                 thermal_tau_s: float = 30.0):  # fmt: skip
+                 thermal_tau_s: float = 30.0, payload_layout: str = "top"):  # fmt: skip
         import mujoco
+
+        self.payload_layout = payload_layout
 
         # motor heat model: every joint may use ``motor_peak_nm`` in bursts, but once its
         # running RMS torque (time constant ``thermal_tau_s``) passes ``motor_rated_nm`` it is

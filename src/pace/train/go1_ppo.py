@@ -82,6 +82,8 @@ def make_env(spec: dict) -> Go1Env:
         from pace.registry import GO2_KNEE_NM
 
         extra["knee_nm"] = GO2_KNEE_NM
+    if spec.get("payload_layout"):
+        extra["payload_layout"] = spec["payload_layout"]
     return cls(**extra, terrain=terrain, payload_range=spec.get("payload_range"),
                   payload_frac=spec.get("payload_frac", 0.0), command=spec.get("command"),
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
