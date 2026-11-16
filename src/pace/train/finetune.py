@@ -11,9 +11,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pace.train.env import LoadEnv
-from pace.train.sac import CHECKPOINT, SacWalker, evaluate, train_sac
-
 STOP_FRACTION = 0.9
 STAGE_LOADS = (0.1, 0.2, 0.4)
 UNLOADED_EVERY = 5
@@ -31,6 +28,9 @@ def stage_loads(load: float, unloaded_every: int = UNLOADED_EVERY) -> list[float
 
 def base_reward(base_ckpt, robot: str, episodes: int = 5, seed: int = 0) -> float:
     """Mean unloaded evaluation return of the base walker: the stop rule's reference."""
+    from pace.train.env import LoadEnv  # needs the sim extra (gymnasium)
+    from pace.train.sac import SacWalker, evaluate
+
     env = LoadEnv(robot, [0.0])
     try:
         walker = SacWalker(env.env, base_ckpt)
@@ -58,6 +58,8 @@ def finetune(
     stage's load), ``base_reward`` and ``stopped`` (true on the row where the stop rule fired).
     ``train_kwargs`` go to ``pace.train.sac.train_sac`` (eval_every, eval_episodes, ...).
     """
+    from pace.train.sac import CHECKPOINT, train_sac  # needs the sim extra
+
     out_dir = Path(out_dir) if out_dir else Path(base_ckpt).parent / "finetune"
     reference = base_reward(base_ckpt, robot, train_kwargs.get("eval_episodes", 5), seed)
     ckpt, log, offset = Path(base_ckpt), [], 0
