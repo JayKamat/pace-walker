@@ -81,9 +81,30 @@ def load_actor(setting: str = "pretrained"):
         return from_onnx(pretrained_onnx())
     torch = _torch()
     ckpt = torch.load(Path(setting), map_location="cpu", weights_only=True)
-    actor = actor_class()()
+    actor = actor_class()(obs_dim=int(ckpt["actor"]["obs_mean"].shape[0]))
     actor.load_state_dict(ckpt["actor"])
     return actor
+
+
+def widen_actor(actor, extra: int, extra_inv_std: float = 10.0):
+    """The same actor with ``extra`` more inputs (e.g. a lidar height scan) whose first-layer
+    weights start at zero, so it acts exactly as before until training uses them. The new
+    inputs are normalised as (x - 0) * ``extra_inv_std``."""
+    torch = _torch()
+    wide = actor_class()(obs_dim=actor.obs_mean.shape[0] + extra)
+    with torch.no_grad():
+        n = actor.obs_mean.shape[0]
+        wide.obs_mean[:n] = actor.obs_mean
+        wide.obs_inv_std[:n] = actor.obs_inv_std
+        wide.obs_inv_std[n:] = extra_inv_std
+        first, src = wide.hidden[0], actor.hidden[0]
+        first.weight.zero_()
+        first.weight[:, :n] = src.weight
+        first.bias.copy_(src.bias)
+        rest = zip([*wide.hidden[1:], wide.out], [*actor.hidden[1:], actor.out], strict=True)
+        for dst, s in rest:
+            dst.load_state_dict(s.state_dict())
+    return wide
 
 
 def save_actor(actor, path, **meta) -> Path:

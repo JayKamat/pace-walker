@@ -160,11 +160,14 @@ def grid_patch(
 
 
 def add_rocks(tile: HeightTile, per_m2: float = 0.3, max_height_m: float = 0.12,
-              radius_m: tuple[float, float] = (0.1, 0.4), seed: int = 0) -> HeightTile:  # fmt: skip
+              radius_m: tuple[float, float] = (0.1, 0.4), seed: int = 0,
+              cluster: int = 0, cluster_m: float = 1.5) -> HeightTile:  # fmt: skip
     """Scatter made-up rocks on a tile: round mounds up to ``max_height_m`` high and
     ``radius_m`` wide, ``per_m2`` per square metre. Concept: the 1 m lidar grid smooths away
     anything smaller than about a metre, so real ground is rougher than the tile; this adds that
-    missing roughness as random noise (not measured rocks). The tile is refined to 5 cm first."""
+    missing roughness as random noise (not measured rocks). The tile is refined to 5 cm first.
+    ``cluster`` > 0 groups the rocks like a real rock field: about ``cluster`` rocks around each
+    of ``per_m2 / cluster`` centres per square metre, within ``cluster_m`` of it."""
     if per_m2 < 0 or max_height_m < 0:
         raise ValueError("per_m2 and max_height_m must be >= 0")
     t = refine(tile) if tile.cell_m > 0.05 + 1e-9 else tile
@@ -173,8 +176,12 @@ def add_rocks(tile: HeightTile, per_m2: float = 0.3, max_height_m: float = 0.12,
     rng = np.random.default_rng(seed)
     z = np.array(t.z, dtype=float)
     count = rng.poisson(per_m2 * t.size_m**2)
-    for x0, y0, h, r in zip(rng.uniform(-t.half_m, t.half_m, count),
-                            rng.uniform(-t.half_m, t.half_m, count),
+    xs, ys = rng.uniform(-t.half_m, t.half_m, count), rng.uniform(-t.half_m, t.half_m, count)
+    if cluster > 0:  # rock fields: rocks gather around a few centres
+        centres = rng.uniform(-t.half_m, t.half_m, (max(1, round(count / cluster)), 2))
+        pick = centres[rng.integers(0, len(centres), count)]
+        xs, ys = (pick + rng.normal(0.0, cluster_m / 2, (count, 2))).T
+    for x0, y0, h, r in zip(xs, ys,
                             rng.uniform(0.3, 1.0, count) * max_height_m,
                             rng.uniform(*radius_m, count), strict=True):  # fmt: skip
         c0, c1 = np.searchsorted(u, [x0 - 3 * r, x0 + 3 * r])

@@ -246,3 +246,34 @@ def test_gyro_pod_stays_level_and_keeps_the_walker_interface():
         env.step(np.zeros(12))
     pod_up = env.data.xmat[env.payload_id].reshape(3, 3)[2, 2]
     assert env.upright() < 0.99 and pod_up > env.upright()
+
+
+def test_height_scan_sees_a_step_and_noise_blocks_some_points():
+    from pace.sim.go1 import SCAN_N, SCAN_X, SCAN_Y, Go1Env
+    from pace.sim.heightfield import HeightTile
+
+    z = np.zeros((81, 81))
+    z[:, 20:] = 0.2  # a 20 cm step 0.5 m ahead of the start (robot starts at column 15)
+    tile = HeightTile("test", "step", z, 0.1)
+    clean = Go1Env(0.0, terrain=tile, visual=False, height_scan=True, noise=False)
+    obs, _ = clean.reset(seed=0)
+    assert obs.shape == (48 + SCAN_N,)
+    grid = obs[48:].reshape(SCAN_Y.size, SCAN_X.size)
+    assert grid[:, 0].mean() == pytest.approx(0.0, abs=0.03)  # behind: level ground
+    assert grid[:, -1].mean() < -0.15  # ahead: the ground is ~20 cm higher (trunk "lower")
+    noisy = Go1Env(0.0, terrain=tile, visual=False, height_scan=True, noise=True)
+    noisy.reset(seed=1)
+    assert not np.allclose(noisy._scan, clean._scan)
+
+
+def test_widened_actor_acts_like_the_original():
+    import torch
+
+    from pace.train.go1_policy import actor_class, widen_actor
+
+    torch.manual_seed(0)
+    base = actor_class()()
+    wide = widen_actor(base, 35)
+    obs = torch.randn(4, 48)
+    extra = torch.randn(4, 35)
+    assert torch.allclose(base.act(obs), wide.act(torch.cat([obs, extra], 1)), atol=1e-6)

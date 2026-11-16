@@ -220,6 +220,10 @@ class Go1FinetuneConfig:
     job: str = ""  # a quincy job (e.g. A): some robots train on its routes
     route_share: float = 0.0  # share of robots walking the job's routes
     fall_upright: float = 0.0  # end episodes at this tilt (0.3: route-run fall rule)
+    height_scan: bool = False  # the walker also sees the lidar height scan (perception)
+    rocks_per_m2: float = 0.0  # made-up rocks on training/test patches (0 = none)
+    rocks_max_m: float = 0.15  # tallest rock (m)
+    rocks_cluster: int = 0  # rocks per cluster (0 = scattered evenly)
 
     def validate(self) -> None:
         # heavy-load studies may go past the project's 0-40 % range, up to twice body mass

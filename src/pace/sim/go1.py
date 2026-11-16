@@ -171,6 +171,14 @@ PAYLOAD_LAYOUTS = {
     "belly": [((0.0, 0.0, -0.15), (0.10, 0.07, 0.04))],
     "belly_gyro": [((0.0, 0.0, -0.15), (0.10, 0.07, 0.04))],
 }
+# lidar height scan (perception): ground heights on a grid around the robot, in its heading
+# frame (Go1 units, scaled with the robot), refreshed at the lidar rate. Values are the trunk's
+# height above each point minus its standing height (m / scale), clipped to +-SCAN_CLIP.
+SCAN_X, SCAN_Y = np.linspace(-0.4, 0.8, 7), np.linspace(-0.3, 0.3, 5)
+SCAN_N, SCAN_CLIP, SCAN_EVERY = SCAN_X.size * SCAN_Y.size, 1.0, 5  # 35 points, 10 Hz
+# scan noise (training, HYPOTHETICAL lidar): per-point noise, per-episode bias, dropped points,
+# and occluded chunks (a block of points missing for 0.2-1 s, as behind a rock)
+SCAN_NOISE_M, SCAN_BIAS_M, SCAN_DROP, SCAN_CHUNK_P = 0.03, 0.05, 0.05, 0.02
 # gyro pod gimbal: bandwidth (Hz), damping ratio, motor limit (N·m) — HYPOTHETICAL values
 GYRO_HZ, GYRO_DAMPING, GYRO_MAX_NM = 8.0, 1.0, 300.0
 
@@ -312,13 +320,19 @@ class Go1Env(gym.Env):
                  knee_nm: float | None = None, scale: float = 1.0,
                  motor_peak_nm: float | None = None, motor_rated_nm: float | None = None,
                  thermal_tau_s: float = 30.0, payload_layout: str = "top",
-                 fall_upright: float = 0.0):  # fmt: skip
+                 fall_upright: float = 0.0, height_scan: bool = False,
+                 scan_noise: bool | None = None):  # fmt: skip
         import mujoco
 
         self.payload_layout = payload_layout
         # an episode ends when the trunk's up-vector z drops below this: 0 is Playground's
         # rule (upside down); FALL_UPRIGHT (0.3, ~70 deg) matches how route runs count a fall
         self.fall_upright = float(fall_upright)
+        # perception: a lidar height scan appended to the 48 observations (see SCAN_*)
+        self.height_scan = bool(height_scan)
+        self.scan_noise = noise if scan_noise is None else bool(scan_noise)
+        self._scan = np.zeros(SCAN_N)
+        self._scan_bias, self._chunk, self._chunk_left = 0.0, None, 0
 
         # motor heat model: every joint may use ``motor_peak_nm`` in bursts, but once its
         # running RMS torque (time constant ``thermal_tau_s``) passes ``motor_rated_nm`` it is
@@ -377,7 +391,8 @@ class Go1Env(gym.Env):
             b = self.payload_id
             self._pod_inertia_per_kg = m.body_inertia[b] / m.body_mass[b]  # box: inertia ∝ mass
         self.action_space = gym.spaces.Box(-1.0, 1.0, (m.nu,), np.float32)
-        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (48,), np.float32)
+        n_obs = 48 + (SCAN_N if self.height_scan else 0)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (n_obs,), np.float32)
         self.command = np.zeros(3)
         self.last_act = np.zeros(m.nu)
 
@@ -415,7 +430,44 @@ class Go1Env(gym.Env):
             n(self.gravity(), NOISE["gravity"]),
             n(d.qpos[self.qj], NOISE["joint_pos"]) - self.default_pose,
             n(d.qvel[self.vj], NOISE["joint_vel"]), self.last_act, self.command,
+            *([self._scan] if self.height_scan else []),
         ]).astype(np.float32)  # fmt: skip
+
+    def scan_points(self) -> np.ndarray:
+        """(SCAN_N, 2) world x, y of the scan grid around the trunk, turned to its heading."""
+        from pace.core.geometry import yaw_of
+
+        yaw = yaw_of(self.data.qpos[3:7])
+        gx, gy = np.meshgrid(SCAN_X * self.scale, SCAN_Y * self.scale)
+        c, s_ = np.cos(yaw), np.sin(yaw)
+        x, y = gx.ravel(), gy.ravel()
+        return np.column_stack([c * x - s_ * y, s_ * x + c * y]) + self.data.qpos[:2]
+
+    def _update_scan(self) -> None:
+        if not self.height_scan:
+            return
+        p = self.scan_points()
+        if self.terrain is None:
+            ground = np.zeros(len(p))
+        else:
+            x0 = start_x(self.terrain, self.start)
+            ground = self.terrain.height_at(p[:, 0] + x0, p[:, 1]) - self.terrain.height_at(x0, 0)
+        stand = self.home[2]
+        h = (self.data.qpos[2] - ground - stand) / self.scale
+        if self.scan_noise:
+            rng = self.np_random
+            h = h + self._scan_bias + rng.normal(0.0, SCAN_NOISE_M, h.shape)
+            h[rng.random(h.shape) < SCAN_DROP] = 0.0  # dropped returns read as "level"
+            if self._chunk_left <= 0 and rng.random() < SCAN_CHUNK_P * SCAN_EVERY:
+                r0, c0 = rng.integers(0, SCAN_Y.size - 1), rng.integers(0, SCAN_X.size - 2)
+                self._chunk = (r0, c0, int(rng.integers(2, 4)), int(rng.integers(2, 5)))
+                self._chunk_left = int(rng.integers(10, 51))
+            if self._chunk_left > 0:
+                r0, c0, nr, nc = self._chunk
+                grid = h.reshape(SCAN_Y.size, SCAN_X.size)
+                grid[r0 : r0 + nr, c0 : c0 + nc] = 0.0
+                self._chunk_left -= SCAN_EVERY
+        self._scan = np.clip(h, -SCAN_CLIP, SCAN_CLIP)
 
     # -- episode --------------------------------------------------------------------------
     def _sample_command(self) -> np.ndarray:
@@ -481,6 +533,11 @@ class Go1Env(gym.Env):
         self.air_time, self.swing_peak = np.zeros(4), np.zeros(4)
         self.last_contact = np.zeros(4, dtype=bool)
         self.steps = 0
+        if self.height_scan:
+            rng = self.np_random
+            self._scan_bias = rng.uniform(-SCAN_BIAS_M, SCAN_BIAS_M) if self.scan_noise else 0.0
+            self._chunk_left = 0
+            self._update_scan()
         return self.observation(), self._info()
 
     def _update_heat(self) -> None:
@@ -512,6 +569,7 @@ class Go1Env(gym.Env):
         self.last_last_act = np.zeros(self.model.nu)
         self.air_time, self.swing_peak = np.zeros(4), np.zeros(4)
         self.last_contact = np.zeros(4, dtype=bool)
+        self._update_scan()
 
     def _gyro(self) -> None:
         """Gyro-stabilised pod: the gimbal motors push the pod's up axis back to vertical with a
@@ -545,6 +603,8 @@ class Go1Env(gym.Env):
         if self.motor_rated_nm is not None:
             self._update_heat()
         self.steps += 1
+        if self.height_scan and self.steps % SCAN_EVERY == 0:
+            self._update_scan()
         contact = self.contacts()
         first_contact = (self.air_time > 0) & (contact | self.last_contact)
         self.air_time += CTRL_DT

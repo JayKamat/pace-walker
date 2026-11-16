@@ -91,7 +91,8 @@ def make_env(spec: dict) -> Go1Env:
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
                   max_steps=spec.get("max_steps", 1000),
                   visual=spec.get("visual", False),
-                  fall_upright=spec.get("fall_upright", 0.0))  # fmt: skip
+                  fall_upright=spec.get("fall_upright", 0.0),
+                  height_scan=spec.get("height_scan", False))  # fmt: skip
 
 
 class RouteTask:
@@ -351,7 +352,8 @@ def _eval_job(job):
 
 
 def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, workers: int = 8,
-             robot: str = "go1", payload_layout: str = "top"):  # fmt: skip
+             robot: str = "go1", payload_layout: str = "top", height_scan: bool = False,
+             rocks: dict | None = None):  # fmt: skip
     """Walk forward at 0.8 m/s from the west edge of each eval patch at each load (clean
     sensors, no randomisation); one row per load: share fallen, mean distance and speed."""
     from pace.parallel import map_jobs
@@ -360,7 +362,8 @@ def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, wor
                              patch=p, size_m=size_m,
                              payload_frac=x, command=FORWARD_EVAL,
                              randomize=False, noise=False, random_yaw=False, start="west",
-                             max_steps=steps), i, steps)
+                             max_steps=steps, height_scan=height_scan,
+                             rocks=None if not rocks else {**rocks, "seed": 7000 + i}), i, steps)
             for x in loads for i, p in enumerate(patches)]  # fmt: skip
     res = map_jobs(_eval_job, jobs, workers)
     rows = []
@@ -380,11 +383,15 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  lr: float = 3e-4, entropy: float = 0.005, init_std: float = 0.3,
                  init: str = "pretrained", routes_file: str = "", route_share: float = 0.0,
                  robot: str = "go1", payload_layout: str = "top", fall_upright: float = 0.0,
-                 echo=print) -> list[dict]:  # fmt: skip
+                 height_scan: bool = False, rocks_per_m2: float = 0.0, rocks_max_m: float = 0.15,
+                 rocks_cluster: int = 0, echo=print) -> list[dict]:  # fmt: skip
     """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
     ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
     fresh network (e.g. ``robot="anymal_c"``). ``fall_upright`` > 0 ends training episodes at
     that tilt (``FALL_UPRIGHT`` = the route-run fall rule) instead of only upside down.
+    ``height_scan`` gives the walker the lidar height scan (a 48-input walker is widened, its
+    scan weights starting at zero); ``rocks_*`` scatter made-up rocks (clustered if
+    ``rocks_cluster``) on the training and test patches.
     Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
@@ -403,6 +410,13 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
         critic_warmup = 0
     else:
         pretrained = load_actor(init)  # the starting actor ("pretrained" or a fine-tuned .pt)
+    if height_scan and pretrained.obs_mean.shape[0] == 48:
+        from pace.sim.go1 import SCAN_N
+        from pace.train.go1_policy import widen_actor
+
+        pretrained = widen_actor(pretrained, SCAN_N)
+    rocks = (dict(per_m2=rocks_per_m2, max_height_m=rocks_max_m, cluster=rocks_cluster)
+             if rocks_per_m2 > 0 else None)  # fmt: skip
     rng = np.random.default_rng(seed)
     train_patches = quincy_tiles(window, num_envs, patch_m, seed, max_p90_deg)
     eval_set = quincy_tiles(window, eval_patches, patch_m, seed + 999, max_p90_deg)
@@ -413,14 +427,17 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
             specs.append(dict(robot=robot, payload_layout=payload_layout,
                               routes_file=str(routes_file), payload_range=tuple(loads),
                               randomize=True, noise=True, random_yaw=False, start="west",
-                              max_steps=1000, fall_upright=fall_upright))  # fmt: skip
+                              max_steps=1000, fall_upright=fall_upright,
+                              height_scan=height_scan))  # fmt: skip
             continue
         flat = u < route_share + flat_share * (1 - route_share)
         specs.append(dict(robot=robot, payload_layout=payload_layout, window=str(window),
                           patch=None if flat else train_patches[i],
                           size_m=patch_m,
                           payload_range=tuple(loads), randomize=True, noise=True,
-                          fall_upright=fall_upright))  # fmt: skip
+                          fall_upright=fall_upright, height_scan=height_scan,
+                          rocks=None if flat or not rocks else {**rocks, "seed": seed + i},
+                          ))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
                     seed)  # fmt: skip
     rows: list[dict] = []
@@ -431,7 +448,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
 
     def record(it: int, ckpt: Path):
         evals = evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers,
-                         robot=robot, payload_layout=payload_layout)  # fmt: skip
+                         robot=robot, payload_layout=payload_layout, height_scan=height_scan,
+                         rocks=rocks)  # fmt: skip
         new = [{"iteration": it, "env_steps": it * num_envs * steps_per_env, **r,
                 "wall_s": round(time.perf_counter() - t0, 1)} for r in evals]  # fmt: skip
         rows.extend(new)

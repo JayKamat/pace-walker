@@ -90,3 +90,17 @@ def test_rocks_add_bounded_bumps_and_image_has_one_pixel_per_cell():
     assert add_rocks(flat, seed=3).z.tolist() == add_rocks(flat, seed=3).z.tolist()
     img = terrain_image(rocky)
     assert img.shape == (101, 101, 3) and img.dtype == np.uint8
+
+
+def test_clustered_rocks_gather_and_repeat_with_the_seed():
+    import numpy as np
+
+    from pace.sim.heightfield import HeightTile, add_rocks
+
+    flat = HeightTile("t", "flat", np.zeros((41, 41)), 0.5)
+    a = add_rocks(flat, per_m2=0.3, max_height_m=0.15, cluster=8, seed=3)
+    b = add_rocks(flat, per_m2=0.3, max_height_m=0.15, cluster=8, seed=3)
+    even = add_rocks(flat, per_m2=0.3, max_height_m=0.15, seed=3)
+    assert np.array_equal(a.z, b.z) and a.z.max() <= 0.3
+    bumpy = lambda t: (t.z > 0.02).mean()  # noqa: E731
+    assert bumpy(a) < bumpy(even)  # clusters overlap, so less ground is covered
