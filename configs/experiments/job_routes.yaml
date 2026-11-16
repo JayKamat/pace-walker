@@ -1,0 +1,18 @@
+# Quincy job A, walked to the goal: 3 gaits x 2 routes x 3 loads x 3 seeds = 54 runs with the
+# physically scaled Leaper on the real lidar corridor (simulation only, PRELIMINARY; stand-in
+# planner with an ILLUSTRATIVE slope-to-fall curve). Writes results.csv, summary.csv and
+# summary.md to runs/<timestamp>_job_routes/. The first run downloads the lidar window.
+# Run: uv run pace run configs/experiments/job_routes.yaml workers=4
+# Figure: uv run pace report routes
+experiment: job_routes
+params:
+  job: A
+  routes: [least_cost, shortest]
+  gaits: [stock, balance, terrain_gait]
+  loads: [0.0, 0.2, 0.4]
+  seeds: 3
+  steps: 120000          # 100 min of simulated time per run, or until the goal
+  workers: 1
+  robot: leaper_phys
+  walker: cpg
+  preset: medium

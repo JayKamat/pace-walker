@@ -5,7 +5,11 @@ One small PNG per filled data slot, named `slotNN_<name>.png`, for example
 Every figure must be reproducible by the command listed for its slot in
 [docs/project/DECK_MAP.md](../../docs/project/DECK_MAP.md); write that command in the PR that adds it.
 
-Other figures: `slide22_load_effect.png` (`uv run pace report load`, after
-`payload_check.yaml` and `terrain_walks.yaml`).
+| Figure | Command | Needs first |
+|---|---|---|
+| `slot23_dataset.png` | `uv run pace report dataset` | `pace run` of `payload_check.yaml` and `terrain_walks.yaml` |
+| `slide22_load_effect.png` | `uv run pace report load` | the same two runs |
+| `jobA_routes.png` | `uv run pace report routes` | `pace run configs/experiments/job_routes.yaml workers=4` |
+| `pipeline.png` | `uv run pace report pipeline` | nothing |
 
 Slots: 23, 30, 31, 38, 39, 40, 48, 49, 56, 57, 65, 66, 71.

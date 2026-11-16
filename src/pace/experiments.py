@@ -10,7 +10,7 @@ import logging
 import time
 from pathlib import Path
 
-from pace.config import GaitCheckConfig, TerrainWalkConfig, WalkLogConfig, to_dict
+from pace.config import GaitCheckConfig, JobRoutesConfig, TerrainWalkConfig, WalkLogConfig, to_dict
 from pace.runs import finish_run, start_run
 
 log = logging.getLogger(__name__)
@@ -108,7 +108,76 @@ def run_terrain_walks(cfg: TerrainWalkConfig, echo=print) -> dict:
     return {"run": run, "walks": parts}
 
 
+def summarize_routes(rows: list[dict]):
+    """One row per route and gait: means over loads and seeds (the STATUS.md job table)."""
+    import pandas as pd
+
+    df = pd.DataFrame(rows)
+    out = df.groupby(["route", "gait"], sort=False, as_index=False).agg(
+        runs=("seed", "size"),
+        reached=("reached", "sum"),
+        route_m=("route_m", "mean"),
+        time_min=("time_min", "mean"),
+        falls=("falls", "mean"),
+        stalls=("stalls", "mean"),
+        unaided_frac=("unaided_frac", "mean"),
+    )
+    order = {"least_cost": 0, "shortest": 1, "stock": 0, "balance": 1, "terrain_gait": 2}
+    key = out["route"].map(order) * 10 + out["gait"].map(order)
+    return out.iloc[key.argsort(kind="stable")].reset_index(drop=True)
+
+
+def routes_markdown(summary, cfg: JobRoutesConfig) -> str:
+    lines = [
+        f"# Job {cfg.job} routes: {cfg.robot}, loads {cfg.loads}, {cfg.seeds} seed(s) each",
+        "",
+        "Simulation only, PRELIMINARY. Stand-in planner with an ILLUSTRATIVE slope-to-fall",
+        "curve. Means over loads and seeds; after a fall or a 20 s stall the robot is stood up",
+        "1 m further along the route, and unaided is the share of the route it walked itself.",
+        "",
+        "| route | gait | runs | reached | route (m) | time to goal (min) | falls | stalls "
+        "| unaided |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in summary.itertuples():
+        lines.append(
+            f"| {r.route.replace('_', ' ')} | {r.gait.replace('_', ' ')} | {r.runs} | "
+            f"{r.reached}/{r.runs} | {r.route_m:.0f} | {r.time_min:.1f} | {r.falls:.1f} | "
+            f"{r.stalls:.1f} | {100 * r.unaided_frac:.0f} % |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def run_job_routes(cfg: JobRoutesConfig, echo=print) -> dict:
+    import pandas as pd
+
+    from pace.play import route_grid
+
+    seeds = list(range(cfg.seeds))
+    run = start_run("job_routes", to_dict(cfg), seeds=seeds)
+    log.info("job routes -> %s", run)
+    t0 = time.perf_counter()
+    rows = route_grid(
+        cfg.job, cfg.routes, cfg.gaits, cfg.loads, seeds, cfg.steps,
+        workers=cfg.workers, robot=cfg.robot, preset=cfg.preset,
+    )  # fmt: skip
+    elapsed = time.perf_counter() - t0
+    pd.DataFrame(rows).to_csv(run / "results.csv", index=False)
+    summary = summarize_routes(rows)
+    summary.round(3).to_csv(run / "summary.csv", index=False)
+    text = routes_markdown(summary, cfg)
+    (run / "summary.md").write_text(text)
+    echo(text)
+    outputs = {k: run / f for k, f in (("results", "results.csv"), ("summary", "summary.csv"),
+                                       ("summary_md", "summary.md"))}  # fmt: skip
+    finish_run(run, outputs, runs=len(rows), grid_seconds=round(elapsed, 2))
+    echo(f"{len(rows)} route runs in {elapsed:.1f} s ({cfg.workers} worker(s))")
+    echo(f"Results in {run}  (simulation only)")
+    return {"run": run, **outputs}
+
+
 RUNNERS = {
+    "job_routes": run_job_routes,
     "gait_check": run_gait_check,
     "walk_log": run_walk_log,
     "terrain_walks": run_terrain_walks,

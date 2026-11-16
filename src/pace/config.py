@@ -114,7 +114,40 @@ class TerrainWalkConfig:
             raise ValueError("presets must not be empty")
 
 
+@dataclass
+class JobRoutesConfig:
+    """``pace run configs/experiments/job_routes.yaml``: walk a site job's planned routes to
+    the goal with each gait, load and seed (the baseline table for routes and walkers)."""
+
+    job: str = "A"  # a job of the quincy site in configs/sites.yaml
+    routes: list[str] = field(default_factory=lambda: ["least_cost", "shortest"])
+    gaits: list[str] = field(default_factory=lambda: ["stock", "balance", "terrain_gait"])
+    loads: list[float] = field(default_factory=lambda: [0.0, 0.2, 0.4])
+    seeds: int = 3
+    steps: int = 120_000  # 100 min of simulated time per run, or until the goal
+    workers: int = 1
+    robot: str = "leaper_phys"
+    walker: str = "cpg"
+    preset: str = "medium"
+
+    def validate(self) -> None:
+        _check_common(self.seeds, self.steps, self.workers, self.robot, self.walker)
+        _check_loads(self.loads)
+        if self.walker != "cpg":
+            raise ValueError("job routes are walked by the cpg trot only (SAC walkers to come)")
+        if self.preset not in PRESETS:
+            raise ValueError(f"preset must be one of {PRESETS}")
+        if not self.routes or set(self.routes) - {"least_cost", "shortest"}:
+            raise ValueError("routes must be chosen from least_cost, shortest")
+        if not self.gaits or set(self.gaits) - {"stock", "balance", "terrain_gait"}:
+            raise ValueError("gaits must be chosen from stock, balance, terrain_gait")
+        jobs = load_yaml("sites")["sites"]["quincy"].get("jobs", {})
+        if self.job not in jobs:
+            raise ValueError(f"unknown job {self.job!r}; configs/sites.yaml has {sorted(jobs)}")
+
+
 EXPERIMENTS: dict[str, type] = {
+    "job_routes": JobRoutesConfig,
     "gait_check": GaitCheckConfig,
     "walk_log": WalkLogConfig,
     "terrain_walks": TerrainWalkConfig,

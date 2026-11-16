@@ -812,3 +812,73 @@ def route_points_3d(session: PlaySession, route, step_m: float = 0.5):
            for a, b in zip(p[:-1], p[1:], strict=True)]  # fmt: skip
     xy = np.concatenate([*pts, p[-1:]])
     return np.column_stack([xy, [session.u.ground_z(x, y) + 0.03 for x, y in xy]])
+
+
+# --- headless route runs (the batch behind the job tables) --------------------------------
+ROUTE_GAITS = ("stock", "balance", "terrain_gait")
+ROUTE_MAX_STEPS = 120_000  # 100 min of simulated time; every job A run so far ends well inside
+
+
+def follow_route(
+    job: str = "A",
+    route: str = "least_cost",
+    load_frac: float = 0.0,
+    seed: int = 0,
+    gait: str = "stock",
+    max_steps: int = ROUTE_MAX_STEPS,
+    robot: str = "leaper_phys",
+    preset: str = "medium",
+) -> dict:
+    """Walk one job route to its goal with no window and return one result row.
+
+    ``gait`` is ``stock`` (ARC-RL's trot), ``balance`` (stock + the balance reflex) or
+    ``terrain_gait`` (trot settings picked from the slope ahead). After a fall or a stall the
+    robot is stood up 1 m further along the route; ``unaided_frac`` is the share of the route
+    it walked itself. Metric names follow ``configs/metrics.yaml``. Simulation only.
+    """
+    if gait not in ROUTE_GAITS:
+        raise ValueError(f"gait must be one of {ROUTE_GAITS}, got {gait!r}")
+    tile, xy, info = quincy_job(job, route)
+    s = PlaySession(preset, load_frac, seed, robot=robot, terrain=tile, route=xy,
+                    balance=gait == "balance", terrain_gait=gait == "terrain_gait")  # fmt: skip
+    try:
+        k = 0
+        while k < max_steps and not s.route.done:
+            s.step()
+            k += 1
+        length = s.route.length_m
+        return {
+            "job": job,
+            "route": route,
+            "gait": gait,
+            "load_frac": float(load_frac),
+            "seed": int(seed),
+            "reached": bool(s.route.done),
+            "time_min": round(k * s.dt / 60, 2),
+            "falls": int(s.falls),
+            "stalls": int(s.stalls),
+            "route_m": round(length, 1),
+            "walked_m": round(s.walked_m, 1),
+            "assisted_m": round(s.assisted_m, 1),
+            "unaided_frac": round(1 - s.assisted_m / length, 3),
+            "plan_p_fall": round(float(info["p_fall"]), 4),
+        }
+    finally:
+        s.close()
+
+
+def _follow_route_job(job: tuple) -> dict:
+    """Module-level so worker processes can run it."""
+    return follow_route(*job)
+
+
+def route_grid(job, routes, gaits, loads, seeds, max_steps=ROUTE_MAX_STEPS, workers=1,
+               robot="leaper_phys", preset="medium") -> list[dict]:  # fmt: skip
+    """Every gait x route x load x seed for one job, in that order, over ``workers``."""
+    from pace.parallel import map_jobs
+
+    jobs = [
+        (job, r, float(load), int(s), g, max_steps, robot, preset)
+        for g in gaits for r in routes for load in loads for s in seeds
+    ]  # fmt: skip
+    return map_jobs(_follow_route_job, jobs, workers)

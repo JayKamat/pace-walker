@@ -12,6 +12,9 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 - `sim.walk()` on a tile at all 8 headings; `pace walk-terrain` and `terrain_walks.yaml`
   log walks on made-up tiles into `site=synth`; `payload_check.yaml`.
 - `pace report load`: figure of what a load does to speed, energy and falls.
+- `job_routes.yaml`: the Quincy job A batch (3 trots × 2 routes × 3 loads × 3 seeds) as a
+  `pace run` experiment; `pace.play.follow_route` walks one route with no window.
+- `pace report dataset` (deck slot 23), `pace report routes` and `pace report pipeline`.
 
 ## 0.1.0 (initial setup)
 

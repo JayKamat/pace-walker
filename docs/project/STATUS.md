@@ -23,6 +23,9 @@ gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 | Scaled robot `--robot leaper_phys` (15 kg, 80 N·m, boxed payload) | load changes speed, energy and falls (below) | same speed as stock |
 | Terrain walks (`pace walk-terrain` → `site=synth/`): heightfield under the robot, 8 headings | 1,440 `WalkRecord` rows | 157 s with 4 workers |
 | Load figure (`pace report load`) | `reports/figures/slide22_load_effect.png` | seconds |
+| Job A route batch as an experiment (`pace run configs/experiments/job_routes.yaml`) | 54 runs: 3 trots × 2 routes × 3 loads × 3 seeds, `results.csv` + `summary.md` in the run folder | ≈ 8 min with 4 workers |
+| Dataset figure (`pace report dataset`, deck slot 23) | `reports/figures/slot23_dataset.png` | seconds |
+| Route figure (`pace report routes`) and pipeline diagram (`pace report pipeline`) | `reports/figures/jobA_routes.png`, `pipeline.png` | seconds |
 | Experiment YAMLs (`pace run`), run folders with config + git commit + versions | works | — |
 | Wheel + sdist (`uv build`), configs bundled; works installed outside the repo | works | seconds |
 | Docker image for headless Linux runs | written, **not built** (no Docker on the Mac) | — |
@@ -125,19 +128,27 @@ Also re-run: steering courses (square, zigzag, U-turn) all complete with no fall
 
 Job A (`configs/sites.yaml`, PROPOSED) crosses the quarry walls: shortest route 360 m, least-cost
 route 393 m (+9 %), both from a stand-in planner with the preview's ILLUSTRATIVE slope-to-fall
-curve. `leaper_phys`, payload 0 / 20 / 40 %, 3 seeds each (9 runs per row, means; 54 runs in all: 2 routes × 3 trots ×
-3 loads × 3 seeds, `data/interim/quincy/10_terrain_gait/jobA_modes_batch.csv`). After a fall
-or a 20 s stall the robot is stood up 1 m further along the route; "unaided" is the share of the
-route it actually walked.
+curve. `leaper_phys`, payload 0 / 20 / 40 %, 3 seeds each (9 runs per row, means; 54 runs in all:
+2 routes × 3 trots × 3 loads × 3 seeds). After a fall or a 20 s stall the robot is stood up 1 m
+further along the route; "unaided" is the share of the route it actually walked.
+
+The table reproduces from the repo with one command (about 8 min on 4 cores):
+`uv run pace run configs/experiments/job_routes.yaml workers=4`, then `uv run pace report routes`
+(figure: `reports/figures/jobA_routes.png`). Run folder `20261113_232406_job_routes`, Linux
+x86-64 cloud container, MuJoCo 3.17.0, 13 Nov 2026.
 
 | route | trot | time to goal | falls | stalls | unaided |
 |---|---|---|---|---|---|
-| least cost | stock | 30.2 min | 5.8 | 8.0 | 91 % |
-| least cost | balance reflex | 31.3 min | 0.3 | 17.4 | 89 % |
-| least cost | terrain-aware | 12.3 min | 1.0 | 1.9 | 98 % |
-| shortest | stock | 33.2 min | 32.0 | 30.6 | 65 % |
-| shortest | balance reflex | 35.9 min | 14.2 | 48.1 | 65 % |
-| shortest | terrain-aware | 15.7 min | 11.0 | 16.9 | 85 % |
+| least cost | stock | 30.1 min | 5.8 | 7.9 | 91 % |
+| least cost | balance reflex | 31.3 min | 0.9 | 16.8 | 89 % |
+| least cost | terrain-aware | 12.6 min | 1.2 | 3.4 | 97 % |
+| shortest | stock | 33.2 min | 32.3 | 30.7 | 65 % |
+| shortest | balance reflex | 36.1 min | 15.6 | 47.1 | 65 % |
+| shortest | terrain-aware | 16.1 min | 10.4 | 19.0 | 84 % |
+
+The same batch run earlier on a Mac from a local script gave the same picture with small
+differences (for example terrain-aware least cost 12.3 min, 1.0 falls, 98 %; shortest 15.7 min,
+11.0 falls, 85 %): contact physics differs slightly between the two machines.
 
 What we learned:
 
@@ -165,8 +176,6 @@ env steps on the cloud CPU); SAC training rate not re-timed yet.
 - Henry's modules: terrain tiles (`load_site`), walk table storage, models, planner, cost.
 - SAC walkers; CMA-ES-tuned trot (it should target uphill and loaded walking, where the stock
   trot fails).
-- Make the Quincy job A numbers reproducible from the repo: a `pace run` experiment (config,
-  runner, YAML) for the route batch; today they come from local scripts in `data/interim/quincy/`.
 - Replace the stand-in Quincy read and route planner in `pace.play` with `lidar.read_window`,
   `site.load_site` and `pace.planner` once they land.
 - Walk real lidar tiles: `load_site` has to hand `pace.sim` a height grid

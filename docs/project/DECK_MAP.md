@@ -18,7 +18,7 @@ in place (xfail), science not written · **planned** = nothing in the repo yet.
 | SYSTEM | 10–15 | `pace.core` (contracts, slide 11), `pace.registry`, `pace.config` + `configs/` (slide 13 semantic layer, experiments), `pace.runs` (slide 14 reproducible), `pace.parallel`, `tests/`, CI, [ARCHITECTURE.md](../engineering/ARCHITECTURE.md) | `pace doctor`, `pace run`, `pytest` | — | Jay | done (contracts are stubs) |
 | BUILD: terrain | 16, 18 | `pace.terrain` (`site.load_site`, `features`, `lidar`) | `pace terrain fetch` (planned) | 39 (with LEARN) | Henry | stub (a direct Quincy tile read in `pace play --terrain quincy` stands in) |
 | BUILD: sim + logger | 16, 17, 19–22 | `pace.sim` (`leaper.make_env`, `episode.run_episode`, `rollout.walk` → `core.WalkRecord`) | `pace walk-log` → `data/processed/walks/site=<site>/` | 23 | Jay | done on flat ground and on made-up height tiles at 8 headings (`pace walk-terrain`, robot `leaper_phys`); real tiles and SAC to come |
-| BUILD: stock gait evidence | 21, 22 | `pace.gait.cpg_check`, `pace.play`, `pace.report` | `pace gait-check [--video] [--log-steps]`, `pace play`, `pace report load` → `reports/figures/slide22_load_effect.png` | 22 (re-run), 23 | Jay | done |
+| BUILD: stock gait evidence | 21, 22 | `pace.gait.cpg_check`, `pace.play`, `pace.report` | `pace gait-check [--video] [--log-steps]`, `pace play`, `pace report load` → `reports/figures/slide22_load_effect.png`, `pace report dataset` → `slot23_dataset.png`, `pace run configs/experiments/job_routes.yaml` + `pace report routes` → `jobA_routes.png` | 22 (re-run), 23 | Jay | done |
 | ADAPT: CPG baseline + CMA-ES | 28 | `pace.gait` (`search.py`) | `pace gait search` (planned) | 31 | Jay | stub; first pass: per-slope-band settings found by CMA-ES behind `pace play --terrain-gait` (PRELIMINARY) |
 | ADAPT: SAC walker + load fine-tune | 24–27, 29 | `pace.train` (`finetune.py`) | `pace train base` / `pace train finetune` (planned) | 30, 31 | Jay | stub |
 | LEARN: walk table + semantic layer | 13, 32 | `pace.data` (`store.append/query`, `semantic.py`), `configs/metrics.yaml` | `pace report dataset` (planned) | 23 | Henry | stub |
@@ -38,7 +38,7 @@ moves from TO FILL to PRELIMINARY (VERIFIED only after the held-out run).
 
 | Slot | Title | Made by | From | Used in |
 |---|---|---|---|---|
-| 23 | Dataset summary after the first logging run | `pace report dataset` | `walks.parquet`, `tiles.parquet` | R F |
+| 23 | Dataset summary after the first logging run | `pace report dataset` (done: `slot23_dataset.png`, PRELIMINARY; flat floor and made-up tiles, real tiles to come) | `walks.parquet`, `tiles.parquet` | R F |
 | 30 | Learning curves: base walker and load fine-tune | `pace report curves` | ARC-RL training logs under `runs/` | R F |
 | 31 | Loaded vs unloaded: what the fine-tune bought | `pace report walker` | `walks.parquet` (walker in sac_ft, cpg_cma) | R F |
 | 38 | Model comparison on the validation sites | `pace report models` | leave-one-site-out scores | R F |
@@ -52,7 +52,9 @@ moves from TO FILL to PRELIMINARY (VERIFIED only after the held-out run).
 | 66 | Failure gallery from the final run | `pace eval run --video` | held-out site videos | F |
 | 71 | Feedback we got, and what we changed | by hand | `reports/progress_report/feedback.md` | R |
 
-All `pace report …` commands are planned; names follow the deck.
+`pace report dataset` exists; the other `pace report …` commands are planned, names follow the
+deck. Not a data slot: `pace report pipeline` draws the pipeline diagram (`pipeline.png`, deck
+slide 10) from the stage list in `pace.report.PIPELINE`; update that list when a stage's status changes.
 
 ## Deliveries (deck slide 3)
 
