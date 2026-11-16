@@ -3,7 +3,9 @@
 import numpy as np
 import pytest
 
-from pace.sim.go1 import EXTERNAL, GO1_TASK
+pytest.importorskip("gymnasium")  # the sim extra; CI's unit job runs without it
+
+from pace.sim.go1 import EXTERNAL, GO1_TASK  # noqa: E402
 
 pytestmark = [
     pytest.mark.sim,
