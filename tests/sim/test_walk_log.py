@@ -48,7 +48,9 @@ def test_rejects_what_is_not_built_yet():
     with pytest.raises(NotImplementedError):
         walk("quincy:12", 0, 0.0, "cpg:medium", seed=0)
     with pytest.raises(NotImplementedError):
-        walk("flat", 0, 0.0, "sac:base", seed=0)
+        walk("flat", 0, 0.0, "mpc:base", seed=0)
+    with pytest.raises(FileNotFoundError):  # the sac walker needs a trained checkpoint file
+        walk("flat", 0, 0.0, "sac:no_such_checkpoint.pt", seed=0)
     with pytest.raises(ValueError):
         walk("flat", 0, 0.5, "cpg:medium", seed=0)
 

@@ -15,10 +15,11 @@ from __future__ import annotations
 import math
 import queue
 import time
+from pathlib import Path
 
 import numpy as np
 
-from pace.core.geometry import wrap_angle, yaw_of
+from pace.core.geometry import RouteFollower, wrap_angle, yaw_of
 
 PRESET_ORDER = ("slow", "medium", "fast")
 PAYLOADS = (0.0, 0.2, 0.4)
@@ -652,48 +653,6 @@ def quincy_play_map(tile):
     return quincy_map(path, (row, col, size))
 
 
-class RouteFollower:
-    """Steer along a route (world x, y points in meters): aim at the point ``LOOKAHEAD_M``
-    further along the route than the robot's nearest point (pure pursuit). Progress only
-    moves forward, so the robot never turns back to a stretch it has passed."""
-
-    LOOKAHEAD_M = 3.0
-    GOAL_RADIUS_M = 1.0
-
-    def __init__(self, points):
-        p = np.asarray(points, dtype=float)
-        if p.ndim != 2 or p.shape[1] != 2 or len(p) < 2:
-            raise ValueError("route must be at least two (x, y) points")
-        self.p = p
-        self.s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
-        self.length_m = float(self.s[-1])
-        self.reset()
-
-    def reset(self) -> None:
-        self.i = 0
-        self.done = False
-
-    @property
-    def progress(self) -> float:
-        return 1.0 if self.done else float(self.s[self.i] / self.length_m)
-
-    def restart_point(self, ahead_m: float = 1.0):
-        """The route point ``ahead_m`` past the robot's progress (where it is stood up)."""
-        j = int(np.searchsorted(self.s, self.s[self.i] + ahead_m))
-        self.i = min(j, len(self.p) - 1)
-        return self.p[self.i].copy()
-
-    def target_yaw(self, xy) -> float:
-        xy = np.asarray(xy, dtype=float)
-        ahead = slice(self.i, min(len(self.p), self.i + 40))  # search a short window ahead
-        self.i += int(np.argmin(np.linalg.norm(self.p[ahead] - xy, axis=1)))
-        if np.linalg.norm(self.p[-1] - xy) < self.GOAL_RADIUS_M:
-            self.done = True
-        j = int(np.searchsorted(self.s, self.s[self.i] + self.LOOKAHEAD_M))
-        tx, ty = self.p[min(j, len(self.p) - 1)] - xy
-        return math.atan2(ty, tx)
-
-
 def draw_route(scene, points_xyz, rgba=(0.12, 0.44, 0.92, 1.0), width=0.04) -> None:
     """Add the route as a line of thin capsules to a MuJoCo scene (viewer or renderer)."""
     import mujoco
@@ -865,6 +824,124 @@ def follow_route(
         }
     finally:
         s.close()
+
+
+def follow_route_go1(
+    job: str = "A",
+    route: str = "least_cost",
+    load_frac: float = 0.0,
+    seed: int = 0,
+    policy: str = "pretrained",
+    max_steps: int = 300_000,
+    video: list | None = None,
+    robot: str = "go1",
+    payload_layout: str = "top",
+    noise: bool = True,
+    speed: float | None = None,
+    xy=None,
+    robot_kwargs: dict | None = None,
+    on_step=None,
+) -> dict:
+    """``follow_route`` for the Go1: the policy is steered with turn-rate commands toward the
+    route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
+    ``pretrained`` or a fine-tuned ``.pt`` file; ``video`` collects frames if a list.
+    ``noise`` adds Playground's sensor noise, drawn from ``seed``; without it the policy and
+    the physics are deterministic and every seed gives the same run. ``speed`` is the forward
+    command in m/s (default ``ROUTE_SPEED_MPS``). The row also lists where each fall and stall
+    happened (``events``: kind, meters along the route, x, y), the joint energy (``energy_j``,
+    the ``configs/metrics.yaml`` definition at control rate) and the hottest joint's peak
+    running RMS torque (``peak_rms_nm``, robots with the heat model). ``xy`` follows these
+    route points (robot frame, meters) on the job's corridor instead of the named route.
+    ``robot_kwargs`` go to the robot factory (what-ifs such as ``motor_rated_nm``).
+    ``on_step(env)`` is called after every control step (extra logging, e.g. a power model);
+    its ``result()``, if it has one, is added to the row as ``on_step``."""
+    from pace.registry import ROBOTS, WALKERS
+    from pace.sim.go1 import FALL_UPRIGHT, ROUTE_SPEED_MPS, route_command
+
+    speed = ROUTE_SPEED_MPS if speed is None else float(speed)
+
+    tile, named_xy, info = quincy_job(job, route)
+    if xy is None:
+        xy = named_xy
+    else:
+        xy = np.asarray(xy, dtype=float)
+        info = {**info, "p_fall": float("nan")}  # the stand-in planner's estimate is for its route
+    env, _ = ROBOTS.get(robot)(
+        load_frac,
+        terrain=tile,
+        max_steps=10**9,
+        payload_layout=payload_layout,
+        visual=video is not None,
+        noise=noise,
+        **(robot_kwargs or {}),
+    )  # no textures unless recording
+
+    walker = WALKERS.get("go1_ppo")(env, policy)
+    follower = RouteFollower(xy)
+    dt = env.dt
+    env.reset(seed=seed)
+    falls = stalls = k = 0
+    walked = assisted = energy = peak = 0.0
+    heat = getattr(env, "heat", None) if getattr(env, "motor_rated_nm", None) else None
+    stall_i, stall_t = 0, 0.0
+    events: list[tuple[str, float, float, float]] = []
+
+    def stand_up(kind: str):
+        nonlocal assisted, stall_i, stall_t
+        x, y = (float(v) for v in env.data.qpos[:2])
+        events.append((kind, round(float(follower.s[follower.i]), 1), round(x, 1), round(y, 1)))
+        before = float(follower.s[follower.i])
+        p = follower.restart_point()
+        assisted += float(follower.s[follower.i]) - before
+        env.place(float(p[0]), float(p[1]), follower.target_yaw(p))
+        stall_i, stall_t = follower.i, 0.0
+
+    try:
+        while k < max_steps:
+            command = route_command(env, follower, speed)
+            if follower.done:
+                break
+            if follower.i != stall_i:
+                stall_i, stall_t = follower.i, 0.0
+            stall_t += dt
+            if stall_t >= STALL_S:
+                stalls += 1
+                stand_up("stall")
+                command = route_command(env, follower, speed)
+            env.set_command(command)
+            before = env.data.qpos[:2].copy()
+            env.step(walker.act())
+            k += 1
+            walked += float(np.linalg.norm(env.data.qpos[:2] - before))
+            energy += float(np.sum(np.abs(env.data.qfrc_actuator[6:] * env.data.qvel[6:]))) * dt
+            if on_step is not None:
+                on_step(env)
+            if heat is not None:
+                peak = max(peak, float(np.sqrt(env.heat.max())))
+            if video is not None and k % 4 == 0:
+                video.append(env.render())
+            if env.upright() < FALL_UPRIGHT:
+                falls += 1
+                if video is not None:
+                    video.extend([env.render()] * 10)
+                stand_up("fall")
+        length = follower.length_m
+        return {
+            "job": job, "route": route, "gait": f"go1_{Path(policy).stem}",
+            "load_frac": float(load_frac), "seed": int(seed), "reached": bool(follower.done),
+            "time_min": round(k * dt / 60, 2), "falls": falls, "stalls": stalls,
+            "route_m": round(length, 1), "walked_m": round(walked, 1),
+            "assisted_m": round(assisted, 1), "unaided_frac": round(1 - assisted / length, 3),
+            "plan_p_fall": round(float(info["p_fall"]), 4),
+            "speed_mps": speed, "noise": bool(noise), "events": events,
+            "energy_j": round(energy, 1), "peak_rms_nm": round(peak, 1),
+        } | ({"on_step": on_step.result()} if hasattr(on_step, "result") else {})  # fmt: skip
+    finally:
+        env.close()
+
+
+def _follow_route_go1_job(job: tuple) -> dict:
+    return follow_route_go1(*job)
 
 
 def _follow_route_job(job: tuple) -> dict:
