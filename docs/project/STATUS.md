@@ -125,7 +125,8 @@ Also re-run: steering courses (square, zigzag, U-turn) all complete with no fall
 
 Job A (`configs/sites.yaml`, PROPOSED) crosses the quarry walls: shortest route 360 m, least-cost
 route 393 m (+9 %), both from a stand-in planner with the preview's ILLUSTRATIVE slope-to-fall
-curve. `leaper_phys`, payload 0 / 20 / 40 %, 3 seeds each (9 runs per row, means). After a fall
+curve. `leaper_phys`, payload 0 / 20 / 40 %, 3 seeds each (9 runs per row, means; 54 runs in all: 2 routes × 3 trots ×
+3 loads × 3 seeds, `data/interim/quincy/10_terrain_gait/jobA_modes_batch.csv`). After a fall
 or a 20 s stall the robot is stood up 1 m further along the route; "unaided" is the share of the
 route it actually walked.
 

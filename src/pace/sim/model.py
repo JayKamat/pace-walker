@@ -8,6 +8,11 @@ temporary file that the environment loads. Three independent edits:
 - payload: a box strapped on top of the torso (it raises the centre of mass, like a real
   load would), instead of only adding mass at the torso centre.
 - terrain: a ``HeightTile`` replaces the flat floor as a MuJoCo heightfield.
+
+Concept: a physics model is only as useful as its scale. The stock Leaper is too light for a
+load to matter, so ``leaper_phys`` (15 kg, 80 N·m) is what makes PACE's payload question
+answerable: at 40 % load it walks 22 % slower and uses 26 % more energy per meter
+(PRELIMINARY). Deck slides 17, 19, 22; docs/project/CONCEPTS.md#build.
 """
 
 from __future__ import annotations
