@@ -231,3 +231,18 @@ def test_go1_scenes_use_full_contact_solver_effort():
 
     env = Go1Env(0.0, visual=False)
     assert env.model.opt.iterations == SOLVER_ITERATIONS >= 50  # not Playground's GPU setting of 1
+
+
+def test_gyro_pod_stays_level_and_keeps_the_walker_interface():
+    from pace.registry import ROBOTS
+
+    env, _ = ROBOTS.get("go1_hl")(0.5, payload_layout="belly_gyro", visual=False)
+    fixed, _ = ROBOTS.get("go1_hl")(0.5, payload_layout="belly", visual=False)
+    env.reset(seed=0)
+    assert env.observation().shape == (48,) and env.action_space.shape == (12,)
+    assert env.model.nq == fixed.model.nq + 2  # the gimbal's roll and pitch joints
+    env.data.qvel[3] = 4.0  # roll the trunk hard; the pod's motors hold it level
+    for _ in range(3):
+        env.step(np.zeros(12))
+    pod_up = env.data.xmat[env.payload_id].reshape(3, 3)[2, 2]
+    assert env.upright() < 0.99 and pod_up > env.upright()

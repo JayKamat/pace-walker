@@ -166,7 +166,13 @@ PAYLOAD_LAYOUTS = {
     ],
     "top_front": [((0.10, 0.0, 0.09), (0.10, 0.07, 0.04))],
     "top_high": [((0.0, 0.0, 0.20), (0.10, 0.07, 0.04))],
+    # one pod slung under the belly; "belly_gyro" puts the same pod on a two-axis gimbal whose
+    # motors hold it level (HYPOTHETICAL gyro-stabilised pod, see Go1Env._gyro)
+    "belly": [((0.0, 0.0, -0.15), (0.10, 0.07, 0.04))],
+    "belly_gyro": [((0.0, 0.0, -0.15), (0.10, 0.07, 0.04))],
 }
+# gyro pod gimbal: bandwidth (Hz), damping ratio, motor limit (N·m) — HYPOTHETICAL values
+GYRO_HZ, GYRO_DAMPING, GYRO_MAX_NM = 8.0, 1.0, 300.0
 
 
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
@@ -217,7 +223,25 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
         # its own body: the trunk's inertia is given explicitly, so a geom added to the trunk
         # itself would not change its mass
         boxes = PAYLOAD_LAYOUTS[payload_layout]
-        body = spec.body(TRUNK).add_body(name="payload", pos=[0.0, 0.0, 0.0])
+        if payload_layout.endswith("_gyro"):  # the pod turns about its own centre on a gimbal
+            ((pivot, _),) = boxes
+            body = spec.body(TRUNK).add_body(name="payload", pos=[v * scale for v in pivot])
+            for name, axis in (("pod_roll", [1, 0, 0]), ("pod_pitch", [0, 1, 0])):
+                body.add_joint(
+                    name=name,
+                    type=mujoco.mjtJoint.mjJNT_HINGE,
+                    axis=axis,
+                    range=[-1.0, 1.0],
+                    limited=True,
+                    damping=0.1,
+                )
+            for k in spec.keys:  # the standing pose holds the pod level
+                k.qpos = [*k.qpos, 0.0, 0.0]
+                if len(k.qvel):
+                    k.qvel = [*k.qvel, 0.0, 0.0]
+            boxes = [((0.0, 0.0, 0.0), half) for _, half in boxes]
+        else:
+            body = spec.body(TRUNK).add_body(name="payload", pos=[0.0, 0.0, 0.0])
         for pos, half in boxes:
             body.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, pos=[v * scale for v in pos],
                           size=[v * scale for v in half],
@@ -332,8 +356,10 @@ class Go1Env(gym.Env):
                 if "calf" in m.actuator(i).name or "KFE" in m.actuator(i).name:
                     m.actuator_forcerange[i] = (-knee_nm, knee_nm)
         self.home = m.keyframe(self.HOME_KEY).qpos.copy()
-        self.default_pose = self.home[7:].copy()
-        lo, hi = m.jnt_range[1:].T
+        nj = m.nu  # the 12 leg joints; a gyro pod's gimbal joints come after them
+        self.qj, self.vj = slice(7, 7 + nj), slice(6, 6 + nj)
+        self.default_pose = self.home[self.qj].copy()
+        lo, hi = m.jnt_range[1 : 1 + nj].T
         self.soft_lo, self.soft_hi = lo * 0.95, hi * 0.95
         self.trunk = m.body(self.TRUNK_BODY).id
         self.floor = m.geom("floor").id
@@ -344,6 +370,12 @@ class Go1Env(gym.Env):
         self.robot_kg = float(m.body_mass.sum()) - (
             float(m.body_mass[self.payload_id]) if self.payload_id is not None else 0.0
         )
+        self.gyro_dofs = self.gyro_jnts = None
+        if self.payload_layout.endswith("_gyro"):
+            self.gyro_jnts = [m.joint(n).id for n in ("pod_roll", "pod_pitch")]
+            self.gyro_dofs = [int(m.jnt_dofadr[j]) for j in self.gyro_jnts]
+            b = self.payload_id
+            self._pod_inertia_per_kg = m.body_inertia[b] / m.body_mass[b]  # box: inertia ∝ mass
         self.action_space = gym.spaces.Box(-1.0, 1.0, (m.nu,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (48,), np.float32)
         self.command = np.zeros(3)
@@ -381,8 +413,8 @@ class Go1Env(gym.Env):
         return np.hstack([
             n(self.sensor("local_linvel"), NOISE["linvel"]), n(self.sensor("gyro"), NOISE["gyro"]),
             n(self.gravity(), NOISE["gravity"]),
-            n(d.qpos[7:], NOISE["joint_pos"]) - self.default_pose,
-            n(d.qvel[6:], NOISE["joint_vel"]), self.last_act, self.command,
+            n(d.qpos[self.qj], NOISE["joint_pos"]) - self.default_pose,
+            n(d.qvel[self.vj], NOISE["joint_vel"]), self.last_act, self.command,
         ]).astype(np.float32)  # fmt: skip
 
     # -- episode --------------------------------------------------------------------------
@@ -402,7 +434,7 @@ class Go1Env(gym.Env):
         m.body_ipos[self.trunk] = nom["ipos"] + rng.uniform(-0.05, 0.05, 3)
         m.body_mass[:] = nom["mass"] * rng.uniform(0.9, 1.1, m.nbody)
         m.body_mass[self.trunk] += rng.uniform(-self.TORSO_JITTER_KG, self.TORSO_JITTER_KG)
-        m.qpos0[7:] = nom["qpos0"][7:] + rng.uniform(-0.05, 0.05, 12)
+        m.qpos0[self.qj] = nom["qpos0"][self.qj] + rng.uniform(-0.05, 0.05, m.nu)
 
     def set_command(self, command) -> None:
         """Steer: (forward m/s, sideways m/s, turn rad/s)."""
@@ -424,6 +456,10 @@ class Go1Env(gym.Env):
         if self.payload_range is not None:
             self.payload_frac = float(rng.uniform(*self.payload_range))
             self.model.body_mass[self.payload_id] = self.payload_frac * self.robot_kg
+            if self.gyro_dofs is not None:  # a pod on joints needs its true inertia
+                self.model.body_inertia[self.payload_id] = (
+                    self._pod_inertia_per_kg * self.model.body_mass[self.payload_id]
+                )
         qpos, qvel = self.home.copy(), np.zeros(self.model.nv)
         if self.terrain is None:
             qpos[:2] += rng.uniform(-0.5, 0.5, 2)
@@ -433,7 +469,7 @@ class Go1Env(gym.Env):
         if not self.rest_start:  # Playground starts episodes with a random push
             qvel[:6] = rng.uniform(-0.5, 0.5, 6)
         self.data.qpos[:], self.data.qvel[:] = qpos, qvel
-        self.data.ctrl[:] = qpos[7:]
+        self.data.ctrl[:] = qpos[self.qj]
         mujoco.mj_forward(self.model, self.data)
         if self.fixed_command is not None:
             self.command = self.fixed_command.copy()
@@ -470,12 +506,25 @@ class Go1Env(gym.Env):
         qpos[2] += self.ground_z(x, y) + 0.02
         qpos[3:7] = [np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
         self.data.qpos[:], self.data.qvel[:] = qpos, 0.0
-        self.data.ctrl[:] = qpos[7:]
+        self.data.ctrl[:] = qpos[self.qj]
         mujoco.mj_forward(self.model, self.data)
         self.last_act = np.zeros(self.model.nu)
         self.last_last_act = np.zeros(self.model.nu)
         self.air_time, self.swing_peak = np.zeros(4), np.zeros(4)
         self.last_contact = np.zeros(4, dtype=bool)
+
+    def _gyro(self) -> None:
+        """Gyro-stabilised pod: the gimbal motors push the pod's up axis back to vertical with a
+        PD law tuned to ``GYRO_HZ`` for the pod's current inertia, limited to ``GYRO_MAX_NM``. The
+        reaction torque acts on the trunk (it is a joint torque)."""
+        d, m, b = self.data, self.model, self.payload_id
+        up = d.xmat[b].reshape(3, 3)[:, 2]
+        tilt = np.cross(up, [0.0, 0.0, 1.0])  # rotation (world) that levels the pod
+        inertia = float(m.body_inertia[b].max())
+        w = 2 * np.pi * GYRO_HZ
+        torque = inertia * (w * w * tilt - 2 * GYRO_DAMPING * w * d.cvel[b][:3])
+        for j, dof in zip(self.gyro_jnts, self.gyro_dofs, strict=True):
+            d.qfrc_applied[dof] = float(np.clip(torque @ d.xaxis[j], -GYRO_MAX_NM, GYRO_MAX_NM))
 
     def upright(self) -> float:
         """Cosine of the trunk's tilt: 1 standing level, 0 on its side."""
@@ -490,6 +539,8 @@ class Go1Env(gym.Env):
         a = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
         self.data.ctrl[:] = self.default_pose + ACTION_SCALE * a
         for _ in range(self.n_sub):
+            if self.gyro_dofs is not None:
+                self._gyro()
             mujoco.mj_step(self.model, self.data)
         if self.motor_rated_nm is not None:
             self._update_heat()
@@ -527,7 +578,7 @@ class Go1Env(gym.Env):
     def _rewards(self, act, contact, first_contact, feet_z, done) -> dict:
         d, cmd = self.data, self.command
         moving = float(np.linalg.norm(cmd) > 0.01)
-        q = d.qpos[7:]
+        q = d.qpos[self.qj]
         lin, gyro = self.sensor("local_linvel"), self.sensor("gyro")
         feet_v = self.feet_vel_xy()
         torque = d.actuator_force
@@ -546,7 +597,7 @@ class Go1Env(gym.Env):
             # them out so a scaled robot is judged like the Go1 the reward was designed for
             torques=float(np.sqrt(np.sum(torque**2)) + np.sum(np.abs(torque))) / self.scale**4,
             action_rate=float(np.sum((act - self.last_act) ** 2)),
-            energy=float(np.sum(np.abs(d.qvel[6:]) * np.abs(torque))) / self.scale**3.5,
+            energy=float(np.sum(np.abs(d.qvel[self.vj]) * np.abs(torque))) / self.scale**3.5,
             feet_slip=float(np.sum(np.sum(feet_v**2, axis=1) * contact)) * moving,
             feet_clearance=float(np.sum(np.abs(feet_z - self.MAX_FOOT_HEIGHT)
                                         * np.sqrt(np.linalg.norm(feet_v, axis=1)))),
