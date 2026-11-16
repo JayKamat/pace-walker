@@ -442,6 +442,20 @@ Fall-focused walker, job A least-cost, side packs, 0.8 m/s, accurate contact sol
 - In both, the hottest knee reaches its continuous limit on the job (today's motors from about
   55 kg, cooled from about 90 kg) and is held there; past that the falls climb quickly.
 
+## Retrain under accurate physics, and a gyro-stabilised pod (HYPOTHETICAL, PRELIMINARY, simulation only)
+
+- Retrain: `configs/experiments/go1_hl_cool_accurate.yaml` (cooled-knee robot, loads 60-103 kg,
+  accurate contact solver, fall rule at the route-run tilt; run `20261115_221007_go1_finetune`,
+  14 min). Checkpoints tested on job A at 90 kg (60 trips each): iterations 500-3000 gave 51 / 58
+  / 60 / 60 / 53 / 57 clean. Iteration 2000 (`go1_best_it2000.pt` in that run) with 150 more
+  trips per load: 85 kg 150/150, 90 kg 149/150 (209/210 with the scan), 100 kg 141/150 (94 %);
+  the walker before the retrain gave 97 % / 93-95 % / 71-75 %.
+- Gyro pod: payload layouts `belly` (one pod slung under the belly) and `belly_gyro` (the same
+  pod on a two-axis gimbal whose motors hold it level: 8 Hz PD, 300 N·m limit, HYPOTHETICAL).
+  Job A, cooled knees, previous walker, 100 trips per load, clean at 85 / 90 / 100 kg: gyro pod
+  97 / 95 / 82 %, fixed belly pod 97 / 100 / 80 %, side packs 97 / 93 / 75 %. Holding the load
+  level makes no measurable difference: the falls come from the legs giving way, not load sway.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
