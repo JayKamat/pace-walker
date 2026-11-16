@@ -430,6 +430,18 @@ Re-measured with the accurate solver (fall-focused walker, job A least-cost, sid
   80 kg 192/200, 85 kg 195/200.
 - Joint energy per trip is lower too (45 kg: 437 kJ vs 486 kJ with 1 iteration).
 
+## Load limit with accurate physics (HYPOTHETICAL robots, PRELIMINARY, simulation only)
+
+Fall-focused walker, job A least-cost, side packs, 0.8 m/s, accurate contact solver; clean trips
+(no fall, no stall), 100 trips per load (200 where listed in the section above):
+
+- Today's motors (`go1_hl`, 145 N·m continuous): 65 kg 94 %, 70 kg 80 %, 75 kg 63 %, 80 kg 31 %,
+  90 kg 0 % (about 50 falls per trip: it can no longer stand). Practical limit about 60 kg (98 %).
+- Cooled knees (`go1_hl_cool`, 174 N·m continuous, HYPOTHETICAL): 90 kg 93 %, 100 kg 71 %,
+  110 kg 1 %, 120 and 130 kg 0 %. Practical limit about 85 kg (97.5 %).
+- In both, the hottest knee reaches its continuous limit on the job (today's motors from about
+  55 kg, cooled from about 90 kg) and is held there; past that the falls climb quickly.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
