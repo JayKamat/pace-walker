@@ -456,6 +456,24 @@ Fall-focused walker, job A least-cost, side packs, 0.8 m/s, accurate contact sol
   97 / 95 / 82 %, fixed belly pod 97 / 100 / 80 %, side packs 97 / 93 / 75 %. Holding the load
   level makes no measurable difference: the falls come from the legs giving way, not load sway.
 
+## Lidar-aware heavy carrier (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+The walker now also sees a lidar height scan: 35 ground heights on a 7 x 5 grid around the trunk
+(0.75 m behind to 1.5 m ahead, +-0.57 m to the sides at the heavy carrier's size), turned to its
+heading and refreshed at 10 Hz (`Go1Env(height_scan=True)`, `pace.sim.go1.SCAN_*`). With sensor
+noise on, the scan also gets 3 cm noise per point, a +-5 cm bias per episode, 5 % dropped points
+and occluded chunks (a block of points missing for 0.2-1 s). Rocks can now come in clusters
+(`add_rocks(cluster=...)`). The walker network is widened to 83 inputs with the new weights at
+zero, so it starts as the blind walker. Training: `configs/experiments/go1_hl_cool_lidar.yaml`
+(cooled-knee robot, 60-103 kg, clustered rock fields up to 15 cm on the patches, accurate
+physics; run `20261116_001412_go1_finetune`, 16 min; walker `go1_lidar_best.pt`).
+
+Blind (`go1_best_it2000.pt`) vs lidar-aware, job A least-cost, 0.8 m/s, side packs, 150 trips per
+load, clean (no fall, no stall): 90 kg 100 % / 99.3 %, 100 kg 94 % / 99.3 %, 110 kg 39 % / 97.3 %.
+60 held-out Quincy patches (20 s, steep ground included, sensor noise on), falls blind / lidar at
+90 / 100 / 110 kg: no extra rocks 12 / 7 / 22 % vs 3 / 8 / 7 %; clustered rocks up to 15 cm
+10 / 13 / 23 % vs 5 / 5 / 7 %; dense rocks up to 20 cm 20 / 25 / 28 % vs 12 / 20 / 18 %.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
