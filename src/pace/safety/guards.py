@@ -1,6 +1,10 @@
 """Safety guards (deck slides 58-60), tested like any other code.
 
 TODO (both): implement and test.
+
+Concept: safety is a constraint, not a price. A keep-out or an unknown tile is refused, never
+priced, so no dollar saving can buy a risky route. This is also the project's ethics
+mitigation (over-reliance on sim results). Deck slides 58-60; docs/project/CONCEPTS.md#test.
 """
 
 from __future__ import annotations

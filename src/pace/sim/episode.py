@@ -1,6 +1,10 @@
 """One episode loop shared by every command (gait check, walk log, later SAC evaluation).
 
 Keeping a single loop means energy, falls and distance are computed the same way everywhere.
+
+Concept: one loop means one definition of a fall, of energy and of distance. Falls are
+ARC-RL's rule (torso 0.2-1.0 m above the ground under it); energy is the metric in
+configs/metrics.yaml. Deck slide 20; docs/project/CONCEPTS.md#test.
 """
 
 from __future__ import annotations
