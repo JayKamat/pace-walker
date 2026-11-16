@@ -1,0 +1,229 @@
+stage: gait shape screen on flat floor
+description: Cadence fixed near stage-1 safe/fast range; screen stance duty and hip
+  swing amplitude.
+robot_frequency_hz:
+  leaper:
+  - 1.5
+  leaper_phys:
+  - 1.5
+  - 1.7
+duty_fraction:
+- 0.5
+- 0.6
+- 0.7
+hip_swing_amplitude_deg:
+- 20
+- 30
+- 40
+loads_fraction_of_unloaded_body_mass:
+- 0.0
+- 0.1
+- 0.2
+- 0.3
+- 0.4
+seeds:
+- 15
+- 16
+- 17
+- 18
+- 19
+- 20
+- 21
+- 22
+max_control_steps: 1000
+workers: 4
+terrain: flat floor, no obstacles
+fixed_other_cpg_settings:
+  knee_flex_deg: -60
+  ankle_lift_deg: 80
+  front_push_deg: 30
+preset_definitions:
+  screen_leaper_f15_d50_a20:
+    freq: 1.5
+    duty: 0.5
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d50_a30:
+    freq: 1.5
+    duty: 0.5
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d50_a40:
+    freq: 1.5
+    duty: 0.5
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d60_a20:
+    freq: 1.5
+    duty: 0.6
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d60_a30:
+    freq: 1.5
+    duty: 0.6
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d60_a40:
+    freq: 1.5
+    duty: 0.6
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d70_a20:
+    freq: 1.5
+    duty: 0.7
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d70_a30:
+    freq: 1.5
+    duty: 0.7
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_f15_d70_a40:
+    freq: 1.5
+    duty: 0.7
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d50_a20:
+    freq: 1.5
+    duty: 0.5
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d50_a30:
+    freq: 1.5
+    duty: 0.5
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d50_a40:
+    freq: 1.5
+    duty: 0.5
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d60_a20:
+    freq: 1.5
+    duty: 0.6
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d60_a30:
+    freq: 1.5
+    duty: 0.6
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d60_a40:
+    freq: 1.5
+    duty: 0.6
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d70_a20:
+    freq: 1.5
+    duty: 0.7
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d70_a30:
+    freq: 1.5
+    duty: 0.7
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f15_d70_a40:
+    freq: 1.5
+    duty: 0.7
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d50_a20:
+    freq: 1.7
+    duty: 0.5
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d50_a30:
+    freq: 1.7
+    duty: 0.5
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d50_a40:
+    freq: 1.7
+    duty: 0.5
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d60_a20:
+    freq: 1.7
+    duty: 0.6
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d60_a30:
+    freq: 1.7
+    duty: 0.6
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d60_a40:
+    freq: 1.7
+    duty: 0.6
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d70_a20:
+    freq: 1.7
+    duty: 0.7
+    hip_amp_deg: 20
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d70_a30:
+    freq: 1.7
+    duty: 0.7
+    hip_amp_deg: 30
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  screen_leaper_phys_f17_d70_a40:
+    freq: 1.7
+    duty: 0.7
+    hip_amp_deg: 40
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30

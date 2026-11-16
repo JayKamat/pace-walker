@@ -1,0 +1,57 @@
+stage: broad cadence x additional torso mass sweep
+robots:
+- leaper
+- leaper_phys
+frequencies_hz:
+- 0.8
+- 1.0
+- 1.2
+- 1.4
+- 1.5
+- 1.7
+- 1.9
+- 2.1
+- 2.3
+loads_fraction_of_unloaded_body_mass:
+- 0.0
+- 0.1
+- 0.2
+- 0.3
+- 0.4
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
+- 11
+- 12
+- 13
+- 14
+max_control_steps: 1000
+workers: 4
+terrain: flat floor, no obstacles
+fixed_cpg_settings:
+  duty: 0.6
+  hip_amp_deg: 30
+  knee_flex_deg: -60
+  ankle_lift_deg: 80
+  front_push_deg: 30
+preset_name_to_frequency_hz:
+  cad_08: 0.8
+  cad_10: 1.0
+  cad_12: 1.2
+  cad_14: 1.4
+  cad_15: 1.5
+  cad_17: 1.7
+  cad_19: 1.9
+  cad_21: 2.1
+  cad_23: 2.3
+why_two_robots: stock Leaper baseline and PhysScale (15 kg, 80 N m) payload-sensitive
+  variant

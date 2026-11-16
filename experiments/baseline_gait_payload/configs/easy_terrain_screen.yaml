@@ -1,0 +1,61 @@
+stage: validation on easy synthetic terrain
+terrain_grid:
+  slope_degrees:
+  - 0.0
+  - 2.0
+  roughness_rms_m:
+  - 0.0
+  - 0.005
+  step_m:
+  - 0.0
+  heading_degrees:
+  - 0
+loads_fraction_of_unloaded_body_mass:
+- 0
+- 0.1
+- 0.2
+- 0.3
+- 0.4
+seeds:
+- 30
+- 31
+- 32
+- 33
+- 34
+- 35
+gaits:
+  terrain_leaper_f15_d60_a30:
+    robot: leaper
+    freq: 1.5
+    amp: 30
+    duty: 0.6
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  terrain_phys_f15_d60_a30:
+    robot: leaper_phys
+    freq: 1.5
+    amp: 30
+    duty: 0.6
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  terrain_phys_f15_d60_a40:
+    robot: leaper_phys
+    freq: 1.5
+    amp: 40
+    duty: 0.6
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+  terrain_phys_f17_d60_a30:
+    robot: leaper_phys
+    freq: 1.7
+    amp: 30
+    duty: 0.6
+    knee_flex_deg: -60
+    ankle_lift_deg: 80
+    front_push_deg: 30
+max_control_steps: 1000
+workers: 4
+roughness_note: smooth random bumps with about 0.15 m width; 0.005 m RMS height
