@@ -1,4 +1,9 @@
-"""Per-tile terrain features from a height grid (numpy only, so it is easy to test)."""
+"""Per-tile terrain features from a height grid (numpy only, so it is easy to test).
+
+Concept: slope, roughness and step height per 2 m tile are the inputs the fall model and the
+planner see. Slope already drives falls in our walks (uphill on 6 deg: 71 % falls
+unloaded, PRELIMINARY). Deck slide 33; docs/project/CONCEPTS.md#build.
+"""
 
 from __future__ import annotations
 

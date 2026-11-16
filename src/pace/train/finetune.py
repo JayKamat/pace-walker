@@ -5,6 +5,8 @@ of training a loaded walker from nothing, we continue from the base weights and 
 load in stages (10 -> 20 -> 40 % of body mass). In each stage 1 episode in 5 is unloaded, so
 the walker does not forget how to walk empty. *Stop rule*: a stage ends once the loaded
 reward reaches 90 % of the base walker's unloaded reward, or its step budget runs out.
+SAC (Soft Actor-Critic) learns by trial and error, maximising reward plus an entropy bonus
+that keeps it exploring. Deck slides 24-27; docs/project/CONCEPTS.md#adapt.
 """
 
 from __future__ import annotations

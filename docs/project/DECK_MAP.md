@@ -2,7 +2,9 @@
 
 How the 81-slide master deck (`PACE_Master_Deck.pptx`, guide: *PACE Master Deck Guide.pdf*)
 maps onto this repository. Each deck section has a home here: a package, a command, and the
-data slot it will fill. Phases and checklists are in [ROADMAP.md](ROADMAP.md).
+data slot it will fill. Phases and checklists are in [ROADMAP.md](ROADMAP.md). The idea behind
+each slide, in plain words, is in [CONCEPTS.md](CONCEPTS.md); the deck's speaker notes carry
+the same text in a `CONCEPT · CODE · STATUS` block.
 
 Status: **done** = works today and is tested · **stub** = signature, docstring and first test
 in place (xfail), science not written · **planned** = nothing in the repo yet.

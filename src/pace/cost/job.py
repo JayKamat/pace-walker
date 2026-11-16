@@ -4,6 +4,10 @@
     trips = ceil(load / load per trip)
 
 TODO (Henry): implement with prices from configs/prices.yaml.
+
+Concept: dollars are the one currency for energy, time and risk, so a robot job can be
+compared with a drone doing the same delivery. Every price needs a source
+(docs/sources.md) before it is used. Deck slides 52-55; docs/project/CONCEPTS.md#optimize.
 """
 
 from __future__ import annotations

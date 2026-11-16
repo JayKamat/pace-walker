@@ -129,6 +129,9 @@ def steerable_controller_class():
 # gives) and, as the nose rises above its normal trotting attitude, shortens both front legs
 # (front knees), which drops the nose back down. Lengthening the rear legs instead made falls
 # worse, and levelling roll did not help, so neither is used. Gains tuned on job A, 2 seeds.
+# Concept: a reflex is feedback control (sense tilt, correct it) added on top of the open-loop
+# CPG. Trade-off seen on job A (least cost, PRELIMINARY): falls 5.8 -> 0.3, stalls 8 -> 17.
+# docs/project/CONCEPTS.md#adapt.
 BALANCE_KP = 8.0  # reflex strength per unit of nose-up tilt (sine of the angle)
 BALANCE_NEUTRAL = -0.09  # nose-up tilt of the normal trot (it runs about 5 deg nose down)
 BALANCE_KNEE_RAD = 1.3  # front-knee retraction at full reflex (about 0.38 m of leg length)
@@ -157,6 +160,10 @@ def balance_offsets(quat) -> np.ndarray:
 # slope along the robot's heading (uphill > 0), found by a CMA-ES search on made-up slopes
 # with 0 and 40 % payload (data/interim/quincy/10_terrain_gait/). ``slope_ahead`` reads the
 # slope from the height map, as a robot would from its map or a forward depth camera.
+# Concept: this is gain scheduling, a classic control idea: pick the controller's settings
+# from the operating condition (here, the slope band). It is the biggest single win so far on
+# job A: least-cost time 30.2 -> 12.3 min, falls 5.8 -> 1.0 (PRELIMINARY, 9 runs per row).
+# docs/project/CONCEPTS.md#adapt.
 GAIT_BAND_EDGES_DEG = (-7.0, -2.0, 2.0, 7.0)  # down_steep | down_mild | flat | up_mild | up_steep
 GAIT_BAND_NAMES = ("down_steep", "down_mild", "flat", "up_mild", "up_steep")
 STOCK_GAIT = dict(freq=1.2, duty=0.6, hip=30.0, knee=-55.0, ankle=75.0, push=25.0,
@@ -664,6 +671,9 @@ def draw_route(scene, points_xyz, rgba=(0.12, 0.44, 0.92, 1.0), width=0.04) -> N
 # hack: until pace.planner (Henry) lands, routes come from the Oct 19 preview's method
 # (prototypes/quincy_preview/plan_preview.py): 2 m cells, cost = length + lam * (-ln(1 - p))
 # with its ILLUSTRATIVE slope -> p(fall) curve (1e-4 on flat ground, 0.5 at 30 deg).
+# Concept: -ln(1 - p) adds up along a route to -ln P(no fall), so the planner trades meters
+# against risk with one weight (lam). "shortest" is lam ~ 0, "least_cost" is lam = 100 m.
+# docs/project/CONCEPTS.md#optimize.
 ROUTE_CELL_M = 2.0
 ROUTE_LAMBDA_M = 100.0
 

@@ -63,6 +63,22 @@ git push -u origin jay/payload-mass
 gh pr create --base dev --fill   # or open the PR on github.com, base: dev
 ```
 
+## Sharing what we know
+
+So either of us (or either AI assistant) can pick up any part cold, each idea is explained once
+and pointed to from everywhere else:
+
+| Where | What it holds |
+|---|---|
+| [CONCEPTS.md](../project/CONCEPTS.md) | the idea in plain words, why PACE needs it, code, slides |
+| module docstring, `Concept:` paragraph | the same idea, next to the code that implements it |
+| master deck speaker notes, `CONCEPT · CODE · STATUS` block | the same idea for whoever presents the slide |
+| [STATUS.md](../project/STATUS.md) | the measured numbers and their run folders |
+| newest [handoff](../ai/handoffs/) | what changed since the last sync |
+
+When a PR adds or changes an idea, update its CONCEPTS.md row and the module's `Concept:`
+paragraph in the same PR, and note it in the handoff so the deck notes get updated too.
+
 ## What goes where
 
 | Thing | Where |
