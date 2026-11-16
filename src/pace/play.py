@@ -830,6 +830,7 @@ def follow_route_go1(
     speed: float | None = None,
     xy=None,
     robot_kwargs: dict | None = None,
+    on_step=None,
 ) -> dict:
     """``follow_route`` for the Go1: the policy is steered with turn-rate commands toward the
     route's pure-pursuit point. Same fall/stall stand-up rules and result row. ``policy`` is
@@ -841,7 +842,9 @@ def follow_route_go1(
     the ``configs/metrics.yaml`` definition at control rate) and the hottest joint's peak
     running RMS torque (``peak_rms_nm``, robots with the heat model). ``xy`` follows these
     route points (robot frame, meters) on the job's corridor instead of the named route.
-    ``robot_kwargs`` go to the robot factory (what-ifs such as ``motor_rated_nm``)."""
+    ``robot_kwargs`` go to the robot factory (what-ifs such as ``motor_rated_nm``).
+    ``on_step(env)`` is called after every control step (extra logging, e.g. a power model);
+    its ``result()``, if it has one, is added to the row as ``on_step``."""
     from pace.registry import ROBOTS, WALKERS
     from pace.sim.go1 import FALL_UPRIGHT, ROUTE_SPEED_MPS, route_command
 
@@ -901,6 +904,8 @@ def follow_route_go1(
             k += 1
             walked += float(np.linalg.norm(env.data.qpos[:2] - before))
             energy += float(np.sum(np.abs(env.data.qfrc_actuator[6:] * env.data.qvel[6:]))) * dt
+            if on_step is not None:
+                on_step(env)
             if heat is not None:
                 peak = max(peak, float(np.sqrt(env.heat.max())))
             if video is not None and k % 4 == 0:
@@ -920,7 +925,7 @@ def follow_route_go1(
             "plan_p_fall": round(float(info["p_fall"]), 4),
             "speed_mps": speed, "noise": bool(noise), "events": events,
             "energy_j": round(energy, 1), "peak_rms_nm": round(peak, 1),
-        }  # fmt: skip
+        } | ({"on_step": on_step.result()} if hasattr(on_step, "result") else {})  # fmt: skip
     finally:
         env.close()
 

@@ -202,6 +202,30 @@ def test_go1_route_takes_route_points_and_robot_what_ifs(monkeypatch):
     assert row["peak_rms_nm"] > 0 and row["energy_j"] > 0
 
 
+def test_go1_route_calls_on_step_every_control_step(monkeypatch):
+    import pace.play as play
+    from pace.sim.heightfield import grid_patch
+
+    def tiny_job(job, route):
+        tile = grid_patch(np.zeros((40, 40)), 1.0, 0, 0, 30.0, site="quincy")
+        return tile, np.array([[0.0, 0.0], [20.0, 0.0]]), {"p_fall": 0.01}
+
+    class Counter:
+        n = 0
+
+        def __call__(self, env):
+            self.n += 1
+            assert env.data.actuator_force.shape == (12,)
+
+        def result(self):
+            return self.n
+
+    monkeypatch.setattr(play, "quincy_job", tiny_job)
+    row = play.follow_route_go1("A", "least_cost", 0.0, 0, max_steps=40, on_step=Counter())
+    assert row["on_step"] == 40
+    assert "on_step" not in play.follow_route_go1("A", "least_cost", 0.0, 0, max_steps=5)
+
+
 def test_fall_upright_ends_episodes_at_the_route_run_tilt():
     from pace.sim.go1 import FALL_UPRIGHT, Go1Env
 

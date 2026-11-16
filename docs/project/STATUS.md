@@ -474,6 +474,51 @@ load, clean (no fall, no stall): 90 kg 100 % / 99.3 %, 100 kg 94 % / 99.3 %, 110
 90 / 100 / 110 kg: no extra rocks 12 / 7 / 22 % vs 3 / 8 / 7 %; clustered rocks up to 15 cm
 10 / 13 / 23 % vs 5 / 5 / 7 %; dense rocks up to 20 cm 20 / 25 / 28 % vs 12 / 20 / 18 %.
 
+## Power and energy per terrain type, and the route priced in dollars (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+Battery power is built joint by joint from an RMD-X15-450-class motor (ESTIMATE, reseller copies
+of the datasheet: Kt 5.8 N·m/A, 0.08 ohm): mechanical work, gearbox loss (90 %, ASSUMPTION),
+copper heat 3·R·(tau/Kt)^2, driver loss (95 %, ASSUMPTION) and 150 W for computer and lidar
+(ASSUMPTION). 21,600 walks of the lidar heavy carrier (150 Quincy patches x 4 headings x 3
+hidden-rock levels x 0/30/60/90 kg x 0.5/0.8/1.1 m/s) give, at 0.8 m/s on rock-free patches:
+
+| Load | Battery power | Energy | Copper heat share |
+|---|---|---|---|
+| 0 kg | 1.71 kW | 807 Wh/km | 20 % |
+| 60 kg | 1.78 kW | 718 Wh/km | 37 % |
+| 90 kg | 2.01 kW | 816 Wh/km | 44 % |
+
+- Copper heat is the part that grows with load. Regen would give back 7-9 %. Faster walking
+  costs less per km (60 kg: 950 Wh/km at 0.4 m/s, 650 at 0.95 m/s).
+- Terrain at 60 kg, 0.8 m/s: +20 % grade costs about 40 % more per km than level ground, rough
+  lidar ground (top quarter) +16 % over the average patch, hidden 20 cm rocks +6 %. Uphill patches also stall the walker
+  in 17 % of crossings, and 90 kg roughly doubles falls on every patch type.
+- An effort model (power, speed, fall and stall hazard from grade, roughness, 90th-percentile
+  slope, load and speed) predicts power on held-out patches with R² 0.95 and speed with R² 0.91.
+- Job A, 2 m grid, edge price = time x ($48.4/h robot + operator) + kWh x $0.145 + falls x
+  $2,000 (ASSUMPTION) + assists. Walked 30 times each with the lidar carrier at 0.8 m/s:
+
+| Route (60 kg) | Length | Battery energy | Falls/trip | Clean trips | $/trip |
+|---|---|---|---|---|---|
+| shortest | 360 m | 0.30 kWh | 9.9 | 0 % | $19,800 |
+| fastest (model) | 385 m | 0.24 kWh | 1.3 | 0 % | $2,612 |
+| least energy (model) | 393 m | 0.24 kWh | 0 | 100 % | $6.88 |
+| least $ (model) | 406 m | 0.24 kWh | 0 | 100 % | $6.99 |
+
+  At 90 kg: shortest 14.9 falls/trip, fastest 1.7, least energy and least $ 100 % clean
+  (0.27 kWh). The model ranks the routes right. Its absolute fall rates are off: about 0.3/trip
+  predicted on the clean routes (0 walked), and too low on the shortest (5.4 predicted vs 9.9
+  walked). The random patches are harsher than job A's corridor. Electricity is cents per trip;
+  time and falls set the price.
+- Against published specs (battery / runtime), the carrier draws 3-4x more than Spot (376 W),
+  ANYmal D (466-622 W) or a Unitree B2 with 20 kg (≤ 560 W, 1.9 Wh/km/kg vs our 4.9 at 60 kg).
+  The sim walker is a scaled Go1 policy, not tuned for efficiency, so compare effects, not
+  absolute energy.
+- Scripts and figures: `data/interim/cost/scripts/` (`power_model.py`, `patch_energy.py`,
+  `terrain_effort.py`, `route_cost.py`, `route_validate.py`, `effort_figures.py`,
+  `benchmarks.py`); outputs in `data/interim/cost/patch_energy/`. `follow_route_go1` takes
+  `on_step=` for per-step logging such as the power model.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
