@@ -8,6 +8,10 @@ heightfield.
 
 Sizes are chosen against the Leaper's leg (hip to foot ≈ 0.45 m): the default grid is 5 cm,
 about a ninth of a leg, so bumps and steps are resolved well below one stride.
+
+Concept: lidar gives ground height on a grid; MuJoCo walks on the same kind of grid (a
+heightfield). Resolution is chosen against the leg, not the map: 1 m lidar smooths out rocks
+smaller than about a meter, a stated limit. Deck slide 18; docs/project/CONCEPTS.md#build.
 """
 
 from __future__ import annotations
@@ -157,3 +161,51 @@ def grid_patch(
     sub = (sub - sub.min()) * scale
     tile = HeightTile(site, f"r{row}_c{col}_s{size_m:g}_x{scale:g}", sub, cell_m * scale)
     return refine(tile, fine_cell_m)
+
+
+def add_rocks(tile: HeightTile, per_m2: float = 0.3, max_height_m: float = 0.12,
+              radius_m: tuple[float, float] = (0.1, 0.4), seed: int = 0,
+              cluster: int = 0, cluster_m: float = 1.5) -> HeightTile:  # fmt: skip
+    """Scatter made-up rocks on a tile: round mounds up to ``max_height_m`` high and
+    ``radius_m`` wide, ``per_m2`` per square metre. Concept: the 1 m lidar grid smooths away
+    anything smaller than about a metre, so real ground is rougher than the tile; this adds that
+    missing roughness as random noise (not measured rocks). The tile is refined to 5 cm first.
+    ``cluster`` > 0 groups the rocks like a real rock field: about ``cluster`` rocks around each
+    of ``per_m2 / cluster`` centres per square metre, within ``cluster_m`` of it."""
+    if per_m2 < 0 or max_height_m < 0:
+        raise ValueError("per_m2 and max_height_m must be >= 0")
+    t = refine(tile) if tile.cell_m > 0.05 + 1e-9 else tile
+    n = t.z.shape[0]
+    u = (np.arange(n) - (n - 1) / 2.0) * t.cell_m
+    rng = np.random.default_rng(seed)
+    z = np.array(t.z, dtype=float)
+    count = rng.poisson(per_m2 * t.size_m**2)
+    xs, ys = rng.uniform(-t.half_m, t.half_m, count), rng.uniform(-t.half_m, t.half_m, count)
+    if cluster > 0:  # rock fields: rocks gather around a few centres
+        centres = rng.uniform(-t.half_m, t.half_m, (max(1, round(count / cluster)), 2))
+        pick = centres[rng.integers(0, len(centres), count)]
+        xs, ys = (pick + rng.normal(0.0, cluster_m / 2, (count, 2))).T
+    for x0, y0, h, r in zip(xs, ys,
+                            rng.uniform(0.3, 1.0, count) * max_height_m,
+                            rng.uniform(*radius_m, count), strict=True):  # fmt: skip
+        c0, c1 = np.searchsorted(u, [x0 - 3 * r, x0 + 3 * r])
+        r0, r1 = np.searchsorted(u, [y0 - 3 * r, y0 + 3 * r])
+        xx, yy = np.meshgrid(u[c0:c1], u[r0:r1])
+        z[r0:r1, c0:c1] += h * np.exp(-((xx - x0) ** 2 + (yy - y0) ** 2) / (2 * (r / 2) ** 2))
+    return replace(t, z=z, tile_id=f"{t.tile_id}_rocks{per_m2:g}x{max_height_m:g}_{seed}")
+
+
+def terrain_image(tile: HeightTile, size_px: int = 1024) -> np.ndarray:
+    """An RGB picture of a tile like a lidar map: hillshade (sun from the north-west) tinted by
+    slope (green gentle, yellow 15 deg, red 30 deg and steeper). Row 0 = south, as in ``z``."""
+    from matplotlib import cm
+    from matplotlib.colors import LightSource, Normalize
+
+    step = max(1, tile.z.shape[0] // size_px)
+    z = np.asarray(tile.z, dtype=float)[::step, ::step]
+    gy, gx = np.gradient(z, tile.cell_m * step)
+    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+    rgb = cm.RdYlGn_r(Normalize(0, 30, clip=True)(slope))[..., :3]
+    shade = LightSource(315, 45).hillshade(z[::-1], vert_exag=2, dx=tile.cell_m * step,
+                                           dy=tile.cell_m * step)[::-1]  # fmt: skip
+    return (np.clip(rgb * (0.35 + 0.75 * shade[..., None]), 0, 1) * 255).astype(np.uint8)

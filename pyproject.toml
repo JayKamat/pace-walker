@@ -19,6 +19,9 @@ dependencies = [
     "duckdb>=1.1",
     "pyyaml>=6.0",
     "typer>=0.12",
+    "onnx>=1.23.2",
+    # rsl-rl-lib requires torch>=2.6; Intel macOS only has supported torch wheels through 2.2.
+    "rsl-rl-lib>=5.5.2; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 
 [project.optional-dependencies]

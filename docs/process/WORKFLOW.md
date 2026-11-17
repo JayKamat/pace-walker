@@ -28,18 +28,25 @@ that both of us approve.
 1. **Walk record** (`pace.core.WalkRecord`, deck slide 13): Jay's simulator writes these; Henry's storage
    and models read them. Until real walks exist, Henry can build on fake rows with the same fields.
 2. **Terrain tile** (heightfield + features from `pace.terrain`): Henry produces them; Jay's
-   simulator walks on them. Until real tiles exist, Jay uses flat and procedural ground.
+   simulator walks on them as `pace.sim.heightfield.HeightTile`. Until `load_site` exists,
+   `pace play` reads the Quincy tile directly (a `hack:` stand-in, listed in the newest
+   handoff in [docs/ai/handoffs/](../ai/handoffs/)).
+
+A third seam is new: a **route** is a list of `(x, y)` world points in meters. Henry's planner
+produces it; `pace play --job` follows it. Until `pace.planner` exists,
+`pace.play.grid_routes` stands in for it.
 
 ## Branches and pull requests
 
 ```
 jay/<task>  ──PR, 1 review──┐
-                            ├──►  dev  ──(frozen for now)──►  main
+                            ├──►  dev  ──(milestones only, both approve)──►  main
 henry/<task> ──PR, 1 review─┘
 ```
 
-- **`main`** is the safe, known-good copy. It is locked: no pushes and no merges for now.
-  We will open it later (a `dev` → `main` PR) once we agree `dev` is stable.
+- **`main`** is the safe, known-good copy. No pushes. It moves only at milestones (progress
+  report, final): one `dev` → `main` PR that both of us approve, after that milestone's PRs
+  are in `dev` and CI is green.
 - **`dev`** is where reviewed work lands. Nobody pushes to it directly. Every change arrives
   through a pull request with at least 1 approving review and green CI.
 - **Your own branches**: one per task, prefixed with your name: `jay/payload-mass`,
@@ -55,6 +62,22 @@ git add -A && git commit -m "sim: add payload as torso mass"
 git push -u origin jay/payload-mass
 gh pr create --base dev --fill   # or open the PR on github.com, base: dev
 ```
+
+## Sharing what we know
+
+So either of us (or either AI assistant) can pick up any part cold, each idea is explained once
+and pointed to from everywhere else:
+
+| Where | What it holds |
+|---|---|
+| [CONCEPTS.md](../project/CONCEPTS.md) | the idea in plain words, why PACE needs it, code, slides |
+| module docstring, `Concept:` paragraph | the same idea, next to the code that implements it |
+| master deck speaker notes, `CONCEPT · CODE · STATUS` block | the same idea for whoever presents the slide |
+| [STATUS.md](../project/STATUS.md) | the measured numbers and their run folders |
+| newest [handoff](../ai/handoffs/) | what changed since the last sync |
+
+When a PR adds or changes an idea, update its CONCEPTS.md row and the module's `Concept:`
+paragraph in the same PR, and note it in the handoff so the deck notes get updated too.
 
 ## What goes where
 

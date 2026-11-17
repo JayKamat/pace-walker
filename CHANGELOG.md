@@ -12,6 +12,19 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 - `sim.walk()` on a tile at all 8 headings; `pace walk-terrain` and `terrain_walks.yaml`
   log walks on made-up tiles into `site=synth`; `payload_check.yaml`.
 - `pace report load`: figure of what a load does to speed, energy and falls.
+- `job_routes.yaml`: the Quincy job A batch (3 trots × 2 routes × 3 loads × 3 seeds) as a
+  `pace run` experiment; `pace.play.follow_route` walks one route with no window.
+- `pace report dataset` (deck slot 23), `pace report routes` and `pace report pipeline`.
+- Robot `go1` (Unitree Go1 from MuJoCo Menagerie, Playground's joystick task in CPU MuJoCo,
+  payload box, height tiles) and walker `go1_ppo` (Playground's PPO policy converted from
+  ONNX, or a fine-tuned `.pt`). `go1_finetune.yaml` fine-tunes it with rsl_rl PPO on Quincy
+  patches with payload; `pace.play.follow_route_go1` walks job routes with it. Assets are
+  fetched at pinned commits into `data/external/` (now gitignored).
+- SAC walker training (`pace.train`): `LoadEnv` adds the load fraction to the observation,
+  `sac_train.yaml` trains the base walker with ARC-RL's SAC agent (one run per seed, learning
+  curve and checkpoint in the run folder), `sac_finetune.yaml` continues it through the load
+  stages 10 → 20 → 40 % with the 90 % stop rule. Walker `sac:<checkpoint file>` runs a trained
+  policy anywhere a walker is used (`sim.walk`, the walk table).
 
 ## 0.1.0 (initial setup)
 

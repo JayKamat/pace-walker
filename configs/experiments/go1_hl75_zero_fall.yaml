@@ -1,0 +1,29 @@
+# 75 kg setup: fall-focused PPO fine-tune on the HYPOTHETICAL go1_hl_cool (go1_hl with joints that
+# hold 174 N·m continuously, +20 %), side packs, heat model, loads 0.6-1.0 of body mass
+# (51-86 kg), episodes end at the route-run fall tilt, a fifth of the robots on job A's routes.
+# Starts from the fall-focused heavy-lift walker. Simulation only.
+# Run: uv run pace run configs/experiments/go1_hl75_zero_fall.yaml
+experiment: go1_finetune
+params:
+  iterations: 3000
+  num_envs: 256
+  workers: 14
+  steps_per_env: 24
+  loads: [0.6, 1.0]
+  flat_share: 0.1
+  patch_m: 20.0
+  max_p90_deg: 30.0
+  critic_warmup: 50
+  eval_every: 500
+  eval_patches: 12
+  eval_loads: [0.585, 0.877, 1.0]
+  seed: 0
+  lr: 0.0001
+  entropy: 0.002
+  init_std: 0.15
+  robot: go1_hl_cool
+  payload_layout: panniers
+  init: runs/20261115_113954_go1_finetune/go1_finetuned.pt
+  job: A
+  route_share: 0.2
+  fall_upright: 0.3

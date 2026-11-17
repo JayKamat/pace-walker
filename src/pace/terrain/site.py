@@ -1,6 +1,10 @@
 """Load a real site into a grid of 2 m tiles (deck slides 11, 18).
 
 TODO (Henry): implement ``load_site`` with rasterio (see ``lidar.py``) and ``features.py``.
+
+Concept: USGS 3DEP 1 m lidar (public GeoTIFF) is the real ground. A site becomes a grid of
+2 m tiles; one site is held out and read only at the end. Deck slide 18;
+docs/project/CONCEPTS.md#build.
 """
 
 from __future__ import annotations

@@ -1,0 +1,30 @@
+# Fall-focused PPO fine-tune of the best heavy-lift walker (HYPOTHETICAL go1_hl, side packs,
+# motor heat model). Training episodes end at the same ~70 deg tilt that route runs count as a
+# fall (fall_upright 0.3) instead of only upside down; loads 0.3-0.8 of body mass (26-68 kg);
+# a fifth of the robots walk job A's routes (each holds the 380 m corridor, so more would pass
+# the 12 GB memory budget), the rest Quincy patches and flat ground. Simulation only.
+# Run: uv run pace run configs/experiments/go1_hl_zero_fall.yaml
+experiment: go1_finetune
+params:
+  iterations: 3000
+  num_envs: 256
+  workers: 14
+  steps_per_env: 24
+  loads: [0.3, 0.8]
+  flat_share: 0.1
+  patch_m: 20.0
+  max_p90_deg: 30.0
+  critic_warmup: 50
+  eval_every: 500
+  eval_patches: 12
+  eval_loads: [0.0, 0.468, 0.585, 0.702]
+  seed: 0
+  lr: 0.0001
+  entropy: 0.002
+  init_std: 0.15
+  robot: go1_hl
+  payload_layout: panniers
+  init: runs/20261115_020022_go1_finetune/go1_finetuned.pt
+  job: A
+  route_share: 0.2
+  fall_upright: 0.3

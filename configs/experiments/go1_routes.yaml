@@ -1,0 +1,26 @@
+# Route training: continue a fine-tuned Go1 walker on job A's two routes (least-cost and
+# shortest), steered along them with turn commands like in a real job, with payload 0-40 %.
+# Half the robots walk the routes; the rest stay on random Quincy patches and flat ground so
+# the walker does not forget them. Simulation only.
+# Run: uv run pace run configs/experiments/go1_routes.yaml init=runs/<go1_finetune run>/go1_finetuned.pt
+experiment: go1_finetune
+params:
+  init: pretrained       # set to a fine-tuned go1_finetuned.pt
+  job: A
+  route_share: 0.5
+  iterations: 1500
+  num_envs: 256
+  workers: 14
+  steps_per_env: 24
+  loads: [0.0, 0.4]
+  flat_share: 0.25
+  patch_m: 20.0
+  max_p90_deg: 30.0
+  critic_warmup: 30
+  eval_every: 100
+  eval_patches: 12
+  eval_loads: [0.0, 0.2, 0.4]
+  seed: 0
+  lr: 0.0003
+  entropy: 0.005
+  init_std: 0.3

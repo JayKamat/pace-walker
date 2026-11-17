@@ -57,6 +57,24 @@ def test_tables_and_figure_from_a_small_walk_table(tmp_path):
     assert out.stat().st_size > 10_000
 
 
+def test_dataset_tables_and_figure(tmp_path):
+    _table(tmp_path / "walks")
+    t = report.dataset_tables(report.read_walks(tmp_path / "walks"))
+    sites = t["sites"].set_index("site")
+    assert sites.loc["synth", "walks"] == 3 and sites.loc["synth", "falls"] == 1
+    assert sites.loc["flat", "km"] == pytest.approx(0.015) and t["columns"] == 15
+    assert t["slope_heading"].loc[4.0, 0.0] == 1.0 and t["slope_heading"].loc[4.0, 180.0] == 0.0
+    out = report.dataset_figure(tmp_path / "walks", tmp_path / "slot23.png")
+    assert out.stat().st_size > 10_000
+
+
+def test_dataset_figure_needs_terrain_walks(tmp_path):
+    _table(tmp_path / "walks")
+    df = report.read_walks(tmp_path / "walks")
+    with pytest.raises(ValueError, match="terrain_walks"):
+        report.dataset_tables(df[df["site"] == "flat"])
+
+
 def test_missing_walk_table_says_what_to_run(tmp_path):
     with pytest.raises(FileNotFoundError, match="pace run"):
         report.read_walks(tmp_path)
