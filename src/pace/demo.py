@@ -16,13 +16,14 @@ import math
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from pace.core.geometry import RouteFollower, wrap_angle, yaw_of
-from pace.paths import INTERIM, RUNS
+from pace.paths import DATA, INTERIM, RUNS
 
 CARRIER_KG = 85.5  # the studies express the load as a fraction of this body mass
 RATED_TODAY_NM, RATED_COOLED_NM = 145.0, 174.0
@@ -30,6 +31,10 @@ LIDAR_WALKER = str(RUNS / "20261116_001412_go1_finetune" / "go1_lidar_best.pt")
 BLIND_WALKER = str(RUNS / "20261115_221007_go1_finetune" / "go1_best_it2000.pt")
 FALL_FOCUSED_WALKER = str(RUNS / "20261115_113954_go1_finetune" / "go1_finetuned.pt")
 GO1_WALKER = str(RUNS / "20261114_031506_go1_finetune" / "go1_finetuned.pt")
+GO2_KNEE_WALKER = str(RUNS / "20261114_193505_go1_finetune" / "go1_finetuned.pt")
+GO1_XL_WALKER = str(RUNS / "20261114_195942_go1_finetune" / "go1_finetuned.pt")
+ORIGINAL_WALKER = "pretrained"  # Playground's Go1 policy, the walker every later one grew from
+MENAGERIE = DATA / "external" / "mujoco_menagerie"
 CANDIDATE_ROUTES = INTERIM / "cost" / "candidates.npz"
 PRICED_ROUTES = INTERIM / "cost" / "patch_energy" / "route60_routes.npz"
 EVAL_SEED = 800  # first seed of the carrier studies' trips
@@ -40,6 +45,8 @@ FALL_HOLD_S = 1.0  # wall seconds a fallen robot stays on screen before it is st
 MAX_RUN_STEPS = 400_000
 ROUTE_DRAW_M = 30.0
 CAMERA_SIDE_DEG = 35.0
+GROUND_DRAW_STEP, MIN_COARSE_ROWS = 4, 400  # see coarse_ground
+LOOP_S = 25.0  # lineup: walkers go back to the start after this long
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,26 @@ class Run:
     rated_nm: float = RATED_COOLED_NM
     height_scan: bool = True
     seed: int = EVAL_SEED
+    gait: str = "terrain_gait"  # leaper only: "terrain_gait" or "stock"
+
+
+@dataclass(frozen=True)
+class Bot:
+    """One robot in the lineup, on flat ground. ``kind``: "cpg" (ARC-RL's hand-made gait),
+    "leaper_phys", "ppo" (a trained walker) or "static" (no walker: shown standing)."""
+
+    label: str
+    kind: str
+    note: str
+    tag: str
+    robot: str = ""
+    policy: str = ""
+    load_frac: float = 0.0
+    layout: str = "top"
+    rated_nm: float = 0.0
+    height_scan: bool = False
+    model_xml: Path | None = None
+    seed: int = 0
 
 
 @dataclass(frozen=True)
@@ -65,16 +92,127 @@ class Demo:
     slides: str
     title: str
     status: str
-    runs: tuple[Run, ...] = field(default_factory=tuple)
+    runs: tuple[Run | Bot, ...] = field(default_factory=tuple)
+    speed: int = DEFAULT_SPEED
 
 
 HYPOTHETICAL = "SIMULATION ONLY | HYPOTHETICAL ROBOT | PRELIMINARY"
+TRAINED, HAND_MADE, NOT_TRAINED = "WALKS: trained", "WALKS: hand-made gait", "STATIC: not trained"
+LINEUP = (
+    Bot("Leaper, stock", "cpg", "0.22 kg, ARC-RL", HAND_MADE, robot="leaper"),
+    Bot("Bastion", "cpg", "ARC-RL, 4 legs", HAND_MADE, robot="bastion"),
+    Bot("Queen", "cpg", "ARC-RL, 6 legs", HAND_MADE, robot="queen"),
+    Bot("Tick", "cpg", "ARC-RL, 6 legs", HAND_MADE, robot="tick"),
+    Bot("Leaper, scaled", "leaper_phys", "15 kg, 40 % load", HAND_MADE, load_frac=0.4),
+    Bot(
+        "Unitree Go1",
+        "ppo",
+        "12.7 kg, 40 % load",
+        TRAINED,
+        robot="go1",
+        policy=GO1_WALKER,
+        load_frac=0.4,
+    ),
+    Bot(
+        "Go1 + Go2 knees",
+        "ppo",
+        "12.7 kg, 40 % load",
+        TRAINED,
+        robot="go1_go2knee",
+        policy=GO2_KNEE_WALKER,
+        load_frac=0.4,
+    ),
+    Bot(
+        "Go1-XL (hypothetical)",
+        "ppo",
+        "52 kg, no load",
+        TRAINED,
+        robot="go1_xl",
+        policy=GO1_XL_WALKER,
+    ),
+    Bot(
+        "Carrier, today's motors",
+        "ppo",
+        "85.5 kg (hypothetical), 60 kg load",
+        TRAINED,
+        robot="go1_hl",
+        policy=FALL_FOCUSED_WALKER,
+        load_frac=60.0 / CARRIER_KG,
+        layout="panniers",
+        rated_nm=RATED_TODAY_NM,
+    ),
+    Bot(
+        "Carrier, cooled + lidar",
+        "ppo",
+        "85.5 kg (hypothetical), 110 kg load",
+        TRAINED,
+        robot="go1_hl",
+        policy=LIDAR_WALKER,
+        load_frac=110.0 / CARRIER_KG,
+        layout="panniers",
+        rated_nm=RATED_COOLED_NM,
+        height_scan=True,
+    ),
+    Bot(
+        "ANYmal C",
+        "static",
+        "45 kg, training never finished job A",
+        NOT_TRAINED,
+        model_xml=MENAGERIE / "anybotics_anymal_c" / "scene.xml",
+    ),
+    Bot(
+        "Boston Dynamics Spot",
+        "static",
+        "Considered, no walker trained",
+        NOT_TRAINED,
+        model_xml=MENAGERIE / "boston_dynamics_spot" / "scene.xml",
+    ),
+    Bot(
+        "Unitree Go2",
+        "static",
+        "Considered, no walker trained",
+        NOT_TRAINED,
+        model_xml=MENAGERIE / "unitree_go2" / "scene.xml",
+    ),
+)
+
+
+def carrier_ladder(kg: int) -> Demo:
+    """The heavy carrier at one load: the original gait, then the new walker on both motors."""
+    note = f"{kg} kg side packs, least-cost route"
+    return Demo(
+        f"carrier-{kg}kg",
+        "Backup",
+        f"Carrier at {kg} kg: original gait vs today's motors vs cooled",
+        HYPOTHETICAL,
+        (
+            Run(
+                "Original gait, today's motors",
+                "carrier",
+                note,
+                policy=ORIGINAL_WALKER,
+                payload_kg=float(kg),
+                rated_nm=RATED_TODAY_NM,
+                height_scan=False,
+            ),
+            Run(
+                "Lidar walker, today's motors",
+                "carrier",
+                note,
+                payload_kg=float(kg),
+                rated_nm=RATED_TODAY_NM,
+            ),
+            Run("Lidar walker, cooled knees", "carrier", note, payload_kg=float(kg)),
+        ),
+    )
+
+
 DEMOS: dict[str, Demo] = {
     d.name: d
     for d in (
         Demo(
             "carrier",
-            "1, 4",
+            "Slide 1, 4",
             "Heavy carrier with 110 kg on job A",
             HYPOTHETICAL,
             (
@@ -88,7 +226,7 @@ DEMOS: dict[str, Demo] = {
         ),
         Demo(
             "leaper-vs-go1",
-            "5",
+            "Slide 5",
             "Leaper vs Go1 on the same job",
             "SIMULATION ONLY | PRELIMINARY",
             (
@@ -114,7 +252,7 @@ DEMOS: dict[str, Demo] = {
         ),
         Demo(
             "motor-heat",
-            "6",
+            "Slide 6",
             "Motor heat limit at 90 kg",
             HYPOTHETICAL,
             (
@@ -141,7 +279,7 @@ DEMOS: dict[str, Demo] = {
         ),
         Demo(
             "blind-vs-lidar",
-            "7",
+            "Slide 7",
             "Blind vs lidar walker at 110 kg",
             HYPOTHETICAL,
             (
@@ -163,7 +301,7 @@ DEMOS: dict[str, Demo] = {
         ),
         Demo(
             "routes",
-            "12",
+            "Slide 12",
             "Shortest vs least-cost route at 60 kg",
             HYPOTHETICAL,
             (
@@ -185,6 +323,69 @@ DEMOS: dict[str, Demo] = {
                 ),
             ),
         ),
+        Demo(
+            "lineup",
+            "Backup",
+            "Every robot we tried",
+            "SIMULATION ONLY | PRELIMINARY | flat ground",
+            LINEUP,
+            speed=1,
+        ),
+        Demo(
+            "leaper-gait",
+            "Backup",
+            "Leaper: stock trot vs terrain-aware trot",
+            "SIMULATION ONLY | PRELIMINARY",
+            (
+                Run(
+                    "Stock trot",
+                    "leaper",
+                    "15 kg robot, 40 % load, least-cost route",
+                    route_file=None,
+                    load_frac=0.4,
+                    seed=0,
+                    gait="stock",
+                ),
+                Run(
+                    "Terrain-aware trot",
+                    "leaper",
+                    "15 kg robot, 40 % load, least-cost route",
+                    route_file=None,
+                    load_frac=0.4,
+                    seed=0,
+                ),
+            ),
+        ),
+        Demo(
+            "go1-gait",
+            "Backup",
+            "Go1: original walker vs fine-tuned walker",
+            "SIMULATION ONLY | PRELIMINARY",
+            (
+                Run(
+                    "Original walker",
+                    "go1",
+                    "40 % load, average of 6 trips: 5.3 falls",
+                    route_file=None,
+                    policy=ORIGINAL_WALKER,
+                    load_frac=0.4,
+                    height_scan=False,
+                    seed=4,
+                ),
+                Run(
+                    "Fine-tuned walker",
+                    "go1",
+                    "40 % load, average of 6 trips: 1.0 falls",
+                    route_file=None,
+                    policy=GO1_WALKER,
+                    load_frac=0.4,
+                    height_scan=False,
+                    seed=4,
+                ),
+            ),
+        ),
+        carrier_ladder(75),
+        carrier_ladder(90),
     )
 }
 
@@ -195,9 +396,12 @@ def missing_files(demo: Demo) -> list[Path]:
 
     need = {quincy_window_path()}
     for r in demo.runs:
+        if isinstance(r, Bot):
+            need.update(Path(f) for f in (r.policy, r.model_xml) if f)
+            continue
         if r.route_file is not None:
             need.add(r.route_file)
-        if r.kind != "leaper":
+        if r.kind != "leaper" and r.policy != ORIGINAL_WALKER:
             need.add(Path(r.policy))
     return sorted(p for p in need if not p.exists())
 
@@ -323,7 +527,7 @@ class LeaperPanel:
             robot="leaper_phys",
             terrain=tile,
             route=self.xy,
-            terrain_gait=True,
+            terrain_gait=run.gait == "terrain_gait",
         )
         self.model, self.data = self.session.model, self.session.data
         self.dt = self.session.dt
@@ -337,7 +541,7 @@ class LeaperPanel:
 
         s = self.session
         s.ctrl = steerable_controller_class()(s.env, preset="medium")
-        s.gait = TerrainGait(s.u.ground_z)
+        s.gait = TerrainGait(s.u.ground_z) if self.run.gait == "terrain_gait" else None
         s.seed = seed
         s.falls = s.stalls = 0
         s.reset()
@@ -371,18 +575,139 @@ class LeaperPanel:
 
     def extra(self) -> str:
         gait = self.session.gait
-        return f"trot setting: {gait.band.replace('_', ' ')}" if gait is not None else ""
+        return (
+            f"trot setting: {gait.band.replace('_', ' ')}" if gait is not None else "one fixed trot"
+        )
 
     def close(self) -> None:
         self.session.close()
 
 
-def make_panel(run: Run):
+class BotPanel:
+    """One lineup robot on flat ground: it walks and returns to the start every ``LOOP_S``, or
+    stands still if we never had a walker for it."""
+
+    xy = None
+    done = False
+    route_at_m = route_m = 0.0
+    stalls = 0
+
+    def __init__(self, bot: Bot):
+        self.run = bot
+        self.static = bot.kind == "static"
+        self.camera_m = 2.6
+        self.dt = 0.02
+        self.env = self.ctrl = self.session = self.walker = None
+        getattr(self, f"_build_{bot.kind}")(bot)
+        self.restart(bot.seed)
+
+    def _build_static(self, bot: Bot) -> None:
+        import mujoco
+
+        self.model = mujoco.MjModel.from_xml_path(str(bot.model_xml))
+        self.data = mujoco.MjData(self.model)
+        self.track = int(np.argmax(self.model.body_mass))
+
+    def _build_cpg(self, bot: Bot) -> None:
+        import gymnasium as gym
+
+        from pace.sim.arcrl import cpg_controller_class, register_envs
+
+        register_envs()
+        self.env = gym.make(f"{bot.robot.capitalize()}-v1", max_episode_steps=10**9)
+        cls = cpg_controller_class(bot.robot)
+        args = {"preset": "medium"} if bot.robot == "leaper" else {"robot": bot.robot}
+        self.ctrl = cls(self.env, **args)
+        u = self.env.unwrapped
+        self.model, self.data, self.dt, self.track = u.model, u.data, float(u.dt), 1
+
+    def _build_leaper_phys(self, bot: Bot) -> None:
+        from pace.play import PlaySession
+
+        self.session = PlaySession("medium", bot.load_frac, bot.seed, robot="leaper_phys")
+        s = self.session
+        self.model, self.data, self.dt, self.track = s.model, s.data, s.dt, s.torso
+        self.camera_m = 3.4
+
+    def _build_ppo(self, bot: Bot) -> None:
+        from pace.registry import ROBOTS, WALKERS
+
+        kwargs = {"motor_rated_nm": bot.rated_nm} if bot.rated_nm else {}
+        kwargs |= {"height_scan": True} if bot.height_scan else {}
+        self.env, _ = ROBOTS.get(bot.robot)(
+            bot.load_frac, max_steps=10**9, payload_layout=bot.layout, noise=True, **kwargs
+        )
+        self.walker = WALKERS.get("go1_ppo")(self.env, bot.policy)
+        self.model, self.data = self.env.model, self.env.data
+        self.dt, self.track = float(self.env.dt), self.env.trunk
+        self.camera_m = 1.5 * float(self.env.CAMERA_M)
+
+    def _back_to_start(self) -> None:
+        import mujoco
+
+        self._since, self._fallen = 0.0, False
+        if self.static:
+            mujoco.mj_resetDataKeyframe(self.model, self.data, 0)
+            mujoco.mj_forward(self.model, self.data)
+        elif self.session is not None:
+            self.session.reset()
+        else:
+            self.env.reset(seed=self.seed)
+            if self.ctrl is not None:
+                self.ctrl.reset()
+
+    def restart(self, seed: int) -> None:
+        self.seed, self.k, self._falls = seed, 0, 0
+        if self.session is not None:
+            self.session.seed, self.session.falls = seed, 0
+        self._back_to_start()
+
+    @property
+    def falls(self) -> int:
+        return self.session.falls if self.session is not None else self._falls
+
+    def step(self) -> None:
+        from pace.sim.go1 import FALL_UPRIGHT
+
+        self.k += 1
+        if self.static:
+            return
+        self._since += self.dt
+        if self._fallen or self._since >= LOOP_S:
+            self._back_to_start()
+        if self.session is not None:
+            self.session.step()
+        elif self.walker is not None:
+            self.env.step(self.walker.act())
+            if self.env.upright() < FALL_UPRIGHT:
+                self._falls += 1
+                self._fallen = True
+        else:
+            _, _, terminated, truncated, _ = self.env.step(self.ctrl.act())
+            self.ctrl.step_phase()
+            if terminated or truncated:
+                self._falls += int(terminated)
+                self._fallen = True
+
+    def extra(self) -> str:
+        return ""
+
+    def close(self) -> None:
+        for closer in (self.session, self.env):
+            if closer is not None:
+                closer.close()
+
+
+def make_panel(run: Run | Bot):
+    if isinstance(run, Bot):
+        return BotPanel(run)
     return LeaperPanel(run) if run.kind == "leaper" else WalkerPanel(run)
 
 
 def status_line(p) -> str:
     """The live counters shown under a panel's title."""
+    if isinstance(p, BotPanel):
+        return p.run.tag if p.static else f"{p.run.tag}   falls {p.falls}"
     arrived = "   ARRIVED" if p.done else ""
     return (
         f"{p.k * p.dt / 60:.1f} min   {p.route_at_m:.0f} / {p.route_m:.0f} m   "
@@ -397,7 +722,8 @@ def run_headless(demo: Demo, seed_offset: int = 0, echo=print) -> list[dict]:
         p = make_panel(run)
         try:
             p.restart(run.seed + seed_offset)
-            while not p.done and p.k < MAX_RUN_STEPS:
+            limit = int(LOOP_S / p.dt) if isinstance(run, Bot) else MAX_RUN_STEPS
+            while not p.done and p.k < limit:
                 p.step()
             row = {
                 "demo": demo.name,
@@ -417,6 +743,30 @@ def run_headless(demo: Demo, seed_offset: int = 0, echo=print) -> list[dict]:
             f"falls {row['falls']} | stalls {row['stalls']} | reached {row['reached']}"
         )
     return rows
+
+
+@contextmanager
+def coarse_ground(model, step: int = GROUND_DRAW_STEP):
+    """While a render context is built, show it every ``step``-th ground height. The job corridor
+    is 25 cm cells interpolated from 1 m lidar, so every 4th height keeps all the real detail and
+    draws 16 times fewer triangles. The physics keeps the full grid: it is restored on exit."""
+    saved = []
+    for i in range(model.nhfield):
+        nrow, ncol = int(model.hfield_nrow[i]), int(model.hfield_ncol[i])
+        if nrow < MIN_COARSE_ROWS or (nrow - 1) % step or (ncol - 1) % step:
+            continue
+        adr = int(model.hfield_adr[i])
+        full = model.hfield_data[adr : adr + nrow * ncol].copy()
+        thin = full.reshape(nrow, ncol)[::step, ::step]
+        saved.append((i, nrow, ncol, adr, full))
+        model.hfield_data[adr : adr + thin.size] = thin.ravel()
+        model.hfield_nrow[i], model.hfield_ncol[i] = thin.shape
+    try:
+        yield
+    finally:
+        for i, nrow, ncol, adr, full in saved:
+            model.hfield_nrow[i], model.hfield_ncol[i] = nrow, ncol
+            model.hfield_data[adr : adr + full.size] = full
 
 
 def _route_points(p) -> np.ndarray:
@@ -458,26 +808,36 @@ def play_window(
     glfw.maximize_window(window)
     glfw.focus_window(window)
 
+    n = len(panels)
+    cols = n if n <= 3 else 5
+    rows = math.ceil(n / cols)
+    font = mujoco.mjtFontScale.mjFONTSCALE_250 if n <= 3 else mujoco.mjtFontScale.mjFONTSCALE_150
+    title_px = 64 if n <= 3 else 40
     views = []
     for p in panels:
         p.model.vis.map.znear = 0.002
         p.model.vis.headlight.ambient[:] = 0.7
         p.model.vis.headlight.diffuse[:] = 0.7
+        p.model.vis.quality.shadowsize = 0  # the lidar ground is drawn once per frame, not twice
         cam = mujoco.MjvCamera()
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
         cam.elevation = -18.0
+        with coarse_ground(p.model):
+            ctx = mujoco.MjrContext(p.model, font)
         views.append(
             {
                 "cam": cam,
                 "opt": mujoco.MjvOption(),
                 "scene": mujoco.MjvScene(p.model, maxgeom=4000),
-                "ctx": mujoco.MjrContext(p.model, mujoco.mjtFontScale.mjFONTSCALE_250),
-                "route": _route_points(p),
+                "ctx": ctx,
+                "route": None if p.xy is None else _route_points(p),
                 "yaw": yaw_of(p.data.qpos[3:7]),
                 "hold": 0.0,
                 "falls": 0,
             }
         )
+        for flag in (mujoco.mjtRndFlag.mjRND_SHADOW, mujoco.mjtRndFlag.mjRND_REFLECTION):
+            views[-1]["scene"].flags[flag] = 0
 
     ui = {"paused": False, "speed": speed, "wide": False, "zoom": 1.0, "az": 0.0, "el": 0.0}
     ui |= {"clock": 0.0, "restart": None, "drag": None, "windowed": None}
@@ -568,12 +928,17 @@ def play_window(
             mujoco.mjr_rectangle(full, 0.07, 0.08, 0.1, 1.0)
             footer = 56
             gap = 6
-            n = len(panels)
-            w = (fb_w - gap * (n - 1)) // n
+            w = (fb_w - gap * (cols - 1)) // cols
+            h = max(1, (fb_h - footer - gap * (rows - 1)) // rows)
             for i, (p, v) in enumerate(zip(panels, views, strict=True)):
-                rect = mujoco.MjrRect(i * (w + gap), footer, w, max(1, fb_h - footer))
+                row, col = divmod(i, cols)
+                bottom = footer + (rows - 1 - row) * (h + gap)
+                rect = mujoco.MjrRect(col * (w + gap), bottom, w, h)
                 cam = v["cam"]
-                v["yaw"] += 0.08 * wrap_angle(yaw_of(p.data.qpos[3:7]) - v["yaw"])
+                if getattr(p, "static", False):
+                    v["yaw"] += 0.006  # a robot that cannot walk turns slowly on the spot
+                else:
+                    v["yaw"] += 0.08 * wrap_angle(yaw_of(p.data.qpos[3:7]) - v["yaw"])
                 cam.lookat[:] = p.data.xpos[p.track]
                 wide = 6.0 if ui["wide"] else 1.0
                 cam.distance = p.camera_m * ui["zoom"] * wide
@@ -588,12 +953,11 @@ def play_window(
                     mujoco.mjtCatBit.mjCAT_ALL,
                     v["scene"],
                 )
-                near = v["route"][
-                    np.linalg.norm(v["route"][:, :2] - p.data.qpos[:2], axis=1)
-                    < ROUTE_DRAW_M * wide
-                ]
-                if len(near) > 1:
-                    draw_route(v["scene"], near, width=0.025 * max(1.0, wide / 2))
+                if v["route"] is not None:
+                    off_m = np.linalg.norm(v["route"][:, :2] - p.data.qpos[:2], axis=1)
+                    near = v["route"][off_m < ROUTE_DRAW_M * wide]
+                    if len(near) > 1:
+                        draw_route(v["scene"], near, width=0.025 * max(1.0, wide / 2))
                 mujoco.mjr_render(rect, v["scene"], v["ctx"])
                 lines = [status_line(p), p.run.note]
                 if p.extra():
@@ -611,7 +975,7 @@ def play_window(
                 mujoco.mjr_overlay(
                     mujoco.mjtFont.mjFONT_NORMAL,
                     mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                    mujoco.MjrRect(rect.left, rect.bottom, rect.width, rect.height - 64),
+                    mujoco.MjrRect(rect.left, rect.bottom, rect.width, rect.height - title_px),
                     "\n".join(lines),
                     "",
                     v["ctx"],
@@ -651,8 +1015,8 @@ def play_window(
             p.close()
 
 
-def play_demo(name: str, seed_offset: int = 0, speed: int = DEFAULT_SPEED, **kwargs) -> None:
-    """Check the demo's files, then play it in a window."""
+def play_demo(name: str, seed_offset: int = 0, speed: int = 0, **kwargs) -> None:
+    """Check the demo's files, then play it in a window (``speed`` 0: the demo's own speed)."""
     import torch
 
     demo = DEMOS[name]
@@ -660,8 +1024,8 @@ def play_demo(name: str, seed_offset: int = 0, speed: int = DEFAULT_SPEED, **kwa
     if gone:
         raise FileNotFoundError("Missing files:\n  " + "\n  ".join(str(p) for p in gone))
     torch.set_num_threads(1)
-    print(f"Loading: {demo.title} (slide {demo.slides}). Simulation only.", flush=True)
-    play_window(demo, seed_offset, speed, **kwargs)
+    print(f"Loading: {demo.title} ({demo.slides}). Simulation only.", flush=True)
+    play_window(demo, seed_offset, speed or demo.speed, **kwargs)
 
 
 def menu(python: str | None = None, input_fn=input, run=subprocess.run) -> None:
@@ -670,7 +1034,7 @@ def menu(python: str | None = None, input_fn=input, run=subprocess.run) -> None:
     while True:
         print("\nPACE live demos (simulation only)")
         for i, n in enumerate(names, 1):
-            print(f"  {i}. Slide {DEMOS[n].slides}: {DEMOS[n].title}")
+            print(f"  {i:2d}. {DEMOS[n].slides}: {DEMOS[n].title}")
         choice = input_fn("Pick a number, or q to quit: ").strip().lower()
         if choice in ("q", "quit", ""):
             return

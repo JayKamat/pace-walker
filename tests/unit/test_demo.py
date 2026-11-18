@@ -6,7 +6,7 @@ from pace.demo import DEFAULT_SPEED, DEMOS, SPEEDS, menu, next_speed
 def test_every_demo_says_simulation_only_and_fits_the_window():
     for demo in DEMOS.values():
         assert "SIMULATION ONLY" in demo.status
-        assert 1 <= len(demo.runs) <= 2
+        assert 1 <= len(demo.runs) <= (13 if demo.name == "lineup" else 3)
 
 
 def test_speed_steps_stop_at_both_ends():
@@ -17,6 +17,6 @@ def test_speed_steps_stop_at_both_ends():
 
 
 def test_menu_plays_the_picked_demo_then_quits():
-    answers, calls = iter(["9", "2", "q"]), []
+    answers, calls = iter(["99", "2", "q"]), []
     menu("python", lambda _prompt: next(answers), calls.append)
     assert calls == [["python", "-m", "pace", "demo", list(DEMOS)[1]]]

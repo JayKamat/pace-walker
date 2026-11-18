@@ -55,3 +55,37 @@ def test_leaper_panel_walks_and_restarts():
         assert p.k == 0 and p.falls == 0
     finally:
         p.close()
+
+
+def test_lineup_panels_walk_and_stand():
+    from pace.demo import LINEUP, BotPanel
+
+    walker = BotPanel(next(b for b in LINEUP if b.robot == "go1"))
+    still = BotPanel(next(b for b in LINEUP if b.kind == "static"))
+    try:
+        start = walker.data.qpos[0]
+        pose = still.data.qpos.copy()
+        for _ in range(100):
+            walker.step()
+            still.step()
+        assert walker.data.qpos[0] > start + 0.5
+        assert np.array_equal(still.data.qpos, pose)
+    finally:
+        walker.close()
+        still.close()
+
+
+def test_coarse_ground_leaves_the_physics_grid_untouched():
+    from pace.demo import coarse_ground
+
+    p = WalkerPanel(GO1)
+    try:
+        m = p.model
+        before = m.hfield_data.copy()
+        rows = int(m.hfield_nrow[0])
+        with coarse_ground(m):
+            assert int(m.hfield_nrow[0]) == (rows - 1) // 4 + 1
+        assert int(m.hfield_nrow[0]) == rows
+        assert np.array_equal(m.hfield_data, before)
+    finally:
+        p.close()

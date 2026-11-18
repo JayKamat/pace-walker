@@ -46,7 +46,7 @@ def run(
 def demo(
     name: str = typer.Argument("", help="Demo name; leave empty for the menu."),
     seed: int = typer.Option(0, help="Added to each run's study seed."),
-    speed: int = typer.Option(10, help="Playback speed: 1, 2, 5, 10, 20 or 40 times real time."),
+    speed: int = typer.Option(0, help="Times real time: 1, 2, 5, 10, 20 or 40 (0: default)."),
     check: bool = typer.Option(False, help="Only check that every demo's files are here."),
     headless: bool = typer.Option(False, help="Walk the runs with no window and print results."),
     snapshot: str = typer.Option("", help="Save one frame to this PNG, then close the window."),
@@ -65,7 +65,7 @@ def demo(
         return
     if name not in DEMOS:
         raise typer.BadParameter(f"unknown demo {name!r}; choose from {', '.join(DEMOS)}")
-    if speed not in SPEEDS:
+    if speed and speed not in SPEEDS:
         raise typer.BadParameter(f"--speed must be one of {SPEEDS}")
     if headless:
         run_headless(DEMOS[name], seed)

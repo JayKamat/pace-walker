@@ -7,6 +7,8 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 - `pace demo` and the `demos/` launchers: the progress deck's job A runs played live, with
   comparisons side by side on one clock.
+- `pace demo lineup` shows every robot we tried; `leaper-gait`, `go1-gait`, `carrier-75kg` and
+  `carrier-90kg` compare the original gaits with the updated walkers and motors.
 - Robot `leaper_phys`: the Leaper scaled to 15 kg with 80 N·m motors and a boxed payload, so
   a load changes speed, energy and falls. The stock `leaper` is unchanged.
 - Height tiles under the robot as a MuJoCo heightfield (`pace.sim.heightfield`,
