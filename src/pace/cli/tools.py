@@ -43,6 +43,37 @@ def run(
 
 
 @app.command()
+def demo(
+    name: str = typer.Argument("", help="Demo name; leave empty for the menu."),
+    seed: int = typer.Option(0, help="Added to each run's study seed."),
+    speed: int = typer.Option(10, help="Playback speed: 1, 2, 5, 10, 20 or 40 times real time."),
+    check: bool = typer.Option(False, help="Only check that every demo's files are here."),
+    headless: bool = typer.Option(False, help="Walk the runs with no window and print results."),
+    snapshot: str = typer.Option("", help="Save one frame to this PNG, then close the window."),
+    snapshot_at: float = typer.Option(30.0, help="--snapshot: simulated seconds to play first."),
+):
+    """Play the progress deck's job A videos live in a MuJoCo window (simulation only)."""
+    from pace.demo import DEMOS, SPEEDS, menu, missing_files, play_demo, run_headless
+
+    if check:
+        gone = {n: missing_files(d) for n, d in DEMOS.items()}
+        for n, files in gone.items():
+            typer.echo(f"{n}: " + ("ready" if not files else f"MISSING {files}"))
+        raise typer.Exit(code=1 if any(gone.values()) else 0)
+    if not name:
+        menu()
+        return
+    if name not in DEMOS:
+        raise typer.BadParameter(f"unknown demo {name!r}; choose from {', '.join(DEMOS)}")
+    if speed not in SPEEDS:
+        raise typer.BadParameter(f"--speed must be one of {SPEEDS}")
+    if headless:
+        run_headless(DEMOS[name], seed)
+        return
+    play_demo(name, seed, speed, snapshot=snapshot, snapshot_at_s=snapshot_at)
+
+
+@app.command()
 def play(
     preset: str = typer.Option("medium", help="CPG preset: slow, medium or fast."),
     payload: float = typer.Option(0.0, help="Extra torso mass as a fraction of body mass."),

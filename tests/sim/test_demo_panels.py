@@ -1,0 +1,57 @@
+"""Demo panels walk exactly like the batch route runs behind the slides."""
+
+import numpy as np
+import pytest
+
+from pace.demo import LeaperPanel, Run, WalkerPanel
+from pace.play import follow_route_go1, quincy_window_path
+
+pytestmark = pytest.mark.sim
+
+
+@pytest.fixture(autouse=True)
+def needs_quincy():
+    if not quincy_window_path().exists():
+        pytest.skip("Quincy lidar window not downloaded")
+
+
+GO1 = Run("Go1", "go1", "", route_file=None, policy="pretrained", load_frac=0.2, seed=3)
+
+
+def test_walker_panel_matches_the_batch_route_run():
+    steps = 400
+    row = follow_route_go1("A", "least_cost", 0.2, 3, "pretrained", max_steps=steps)
+    p = WalkerPanel(GO1)
+    try:
+        for _ in range(steps):
+            p.step()
+        assert (p.falls, p.stalls) == (row["falls"], row["stalls"])
+        assert round(p.walked_m, 1) == row["walked_m"]
+    finally:
+        p.close()
+
+
+def test_walker_panel_replays_the_same_run():
+    p = WalkerPanel(GO1)
+    try:
+        for _ in range(50):
+            p.step()
+        first = p.data.qpos.copy()
+        p.restart(GO1.seed)
+        for _ in range(50):
+            p.step()
+        assert np.allclose(p.data.qpos, first)
+    finally:
+        p.close()
+
+
+def test_leaper_panel_walks_and_restarts():
+    p = LeaperPanel(Run("Leaper", "leaper", "", route_file=None, load_frac=0.4, seed=0))
+    try:
+        for _ in range(40):
+            p.step()
+        assert p.k == 40 and p.data.qpos[0] > 0
+        p.restart(1)
+        assert p.k == 0 and p.falls == 0
+    finally:
+        p.close()
