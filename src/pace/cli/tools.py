@@ -225,3 +225,31 @@ def _stress_job(job):
     from pace.sim.stress import walk_stressed
 
     return walk_stressed(job)
+
+
+@app.command()
+def compare(
+    walker: list[str] = typer.Option(
+        ...,
+        help="LABEL=POLICY.pt[=STRESS_SUMMARY.json], once per panel, left to right.",
+    ),
+    load_kg: float = typer.Option(90.0, help="Payload on the heavy carrier, kg."),
+    seed: int = typer.Option(0, help="Seed for every panel."),
+    width: int = typer.Option(1920, help="Video width in pixels."),
+    workers: int = typer.Option(4, help="Scenes rendered in parallel."),
+):
+    """Side-by-side video of walkers under the same stresses, plus a fall-rate chart."""
+    if sys.platform != "darwin":
+        os.environ.setdefault("MUJOCO_GL", "egl")
+    from pace.compare import Walker
+    from pace.compare import compare as run_compare
+
+    walkers = []
+    for spec in walker:
+        parts = spec.split("=")
+        if len(parts) not in (2, 3):
+            raise typer.BadParameter(f"--walker {spec!r}: use LABEL=POLICY[=SUMMARY]")
+        walkers.append(Walker(*parts))
+    out = run_compare(walkers, load_kg=load_kg, seed=seed, width=width, workers=workers,
+                      echo=typer.echo)  # fmt: skip
+    typer.echo(f"wrote {out} (simulation only)")

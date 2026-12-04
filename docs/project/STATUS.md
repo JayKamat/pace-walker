@@ -582,7 +582,7 @@ differ slightly from the cloud run above (shove 2 m/s 7 vs 4 of 30).
 `20261204_035407_go1_finetune`, stress test `20261204_041103_stress`. Falls out of 30,
 before / v1 / v2: shove 3 m/s 27 / 25 / 22; noise ×8 6 / 1 / 7; lag 80 ms 30 / 2 / 3;
 motors 60 % 24 / 29 / 25; friction 0.15 5 / 18 / 0; load 38 cm forward 14 / 30 / 0; load
-28 cm sideways 19 / 0 / 0; all at once 30 / 30 / 30. Total over the 28 levels: 409 / 405 / 349.
+28 cm sideways 19 / 0 / 0; all at once 30 / 30 / 30. Total over the 28 levels: 369 / 349 / 301.
 Clean held-out Quincy patches at 88 / 100 / 117 % load: fell 0 / 0 / 8 % before, 8 / 8 / 17 %
 after (12 patches; one fall ≈ 8 points); distance about the same (12.1–13.2 m vs 12.9–13.1 m).
 Iterations 1000 and 2500 had no falls at 88 and 100 % load, but only the final weights were
