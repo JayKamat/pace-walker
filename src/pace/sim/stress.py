@@ -35,12 +35,55 @@ class Stress:
     tags: dict = field(default_factory=dict, compare=False)
 
 
+@dataclass(frozen=True)
+class StressRanges:
+    """Training: draw a fresh ``Stress`` every episode from these ranges (uniform), so the
+    walker practises recovering from all of them (domain randomisation). Each stress is on in
+    an episode with probability ``p_on``, so clean episodes stay common."""
+
+    push_mps: tuple[float, float] = (0.5, 2.5)
+    push_every_s: tuple[float, float] = (2.0, 5.0)
+    noise_x: tuple[float, float] = (1.0, 4.0)
+    lag_steps: tuple[int, int] = (0, 3)  # inclusive
+    motor_frac: tuple[float, float] = (0.7, 1.0)
+    friction: tuple[float, float] = (0.15, 1.0)
+    load_shift_fwd: tuple[float, float] = (-0.1, 0.2)  # x robot scale, m
+    load_shift_side: tuple[float, float] = (-0.1, 0.1)  # x robot scale, m
+    p_on: float = 0.5
+
+    def draw(self, rng, scale: float = 1.0) -> Stress:
+        on = lambda: rng.random() < self.p_on  # noqa: E731
+        u = lambda r: float(rng.uniform(*r))  # noqa: E731
+        return Stress(
+            "random",
+            push_mps=u(self.push_mps) if on() else 0.0,
+            push_every_s=u(self.push_every_s),
+            noise_x=u(self.noise_x) if on() else 1.0,
+            lag_steps=int(rng.integers(self.lag_steps[0], self.lag_steps[1] + 1)) if on() else 0,
+            motor_frac=u(self.motor_frac) if on() else 1.0,
+            friction=u(self.friction) if on() else None,
+            load_shift_m=(
+                (u(self.load_shift_fwd) * scale, u(self.load_shift_side) * scale, 0.0)
+                if on()
+                else (0.0, 0.0, 0.0)
+            ),
+        )
+
+
+BALANCE_CLIP_M = (-0.15, 0.10)  # the capture-point margin term counts between these
+
+
 class StressedEnv:
     """Wraps a ``pace.sim.go1.Go1Env`` (or subclass) and applies a ``Stress``. Use it in place
     of the env: ``step``, ``reset`` and ``observation`` go through it; everything else is the
-    wrapped env's."""
+    wrapped env's. ``ranges`` draws a new stress every reset (training). ``balance_weight`` adds
+    ``weight x clip(capture-point margin) x dt`` to the reward: paid for keeping the capture
+    point inside the feet, charged when it leaves them."""
 
-    def __init__(self, env, stress: Stress, seed: int = 0):
+    def __init__(self, env, stress: Stress | None = None, seed: int = 0,
+                 ranges: StressRanges | None = None, balance_weight: float = 0.0):  # fmt: skip
+        self.ranges, self.balance_weight = ranges, float(balance_weight)
+        stress = stress or Stress()
         self.env, self.stress = env, stress
         self.rng = np.random.default_rng(seed)
         m = env.model
@@ -79,11 +122,13 @@ class StressedEnv:
         env.noise = s.noise_x
 
     def reset(self, *, seed=None, options=None):
+        if seed is not None:
+            self.rng = np.random.default_rng(seed + 10_000)
+        if self.ranges is not None:
+            self.stress = self.ranges.draw(self.rng, float(getattr(self.env, "scale", 1.0)))
         self._apply_static()
         out = self.env.reset(seed=seed, options=options)
         self._apply_static()  # reset may restore motor limits (heat model)
-        if seed is not None:
-            self.rng = np.random.default_rng(seed + 10_000)
         self._queue.clear()
         self._push_left = 0
         self._next_push = self._steps(self.stress.push_every_s)
@@ -114,7 +159,15 @@ class StressedEnv:
                 self.pushes += 1
             d.xfrc_applied[env.trunk, :3] = self._push_force if self._push_left > 0 else 0.0
             self._push_left -= 1
-        return env.step(act)
+        obs, reward, term, trunc, info = env.step(act)
+        if self.balance_weight:
+            from pace.sim.balance import measure
+
+            margin = measure(env).capture_margin_m
+            bonus = self.balance_weight * float(np.clip(margin, *BALANCE_CLIP_M)) * env.dt
+            info["reward_capture_margin"] = margin
+            reward = float(reward) + bonus
+        return obs, reward, term, trunc, info
 
     @property
     def pushing(self) -> bool:

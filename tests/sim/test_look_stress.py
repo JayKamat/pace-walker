@@ -80,3 +80,25 @@ def test_ladder_has_every_kind():
         "load_side",
         "combined",
     }
+
+
+def test_training_env_draws_a_stress_each_episode_and_pays_for_balance():
+    pytest.importorskip("torch")
+    from pace.train.go1_ppo import make_env
+
+    spec = dict(
+        robot="go1",
+        stress={"p_on": 1.0, "lag_steps": [1, 1]},
+        balance_weight=5.0,
+        random_yaw=False,
+        seed=3,
+    )
+    env = make_env(spec)
+    assert isinstance(env, StressedEnv)
+    env.reset(seed=3)
+    first = env.stress
+    assert first.lag_steps == 1 and first.push_mps > 0 and first.friction is not None
+    _, _, _, _, info = env.step(np.zeros(12))
+    assert "reward_capture_margin" in info
+    env.reset()
+    assert env.stress != first

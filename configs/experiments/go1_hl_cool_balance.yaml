@@ -1,0 +1,47 @@
+# Balance-aware heavy carrier: the lidar walker fine-tuned against the stresses of `pace stress`.
+# Every episode draws a random stress (pace.sim.stress.StressRanges): side shoves of 0.5-2.5 m/s
+# every 2-5 s, sensor noise x1-4, 0-60 ms control lag, motors at 70-100 %, ground friction
+# 0.15-1.0 and the load slid up to 19 cm forward / back or sideways; each is on in half the
+# episodes. A reward term pays for keeping the capture point inside the feet (pace.sim.balance).
+# Otherwise the same setup as go1_hl_cool_lidar.yaml. HYPOTHETICAL robot. Simulation only.
+# Run: uv run pace run configs/experiments/go1_hl_cool_balance.yaml
+# Then: uv run pace stress --policy runs/<run>/go1_finetuned.pt  (compare with the lidar walker)
+experiment: go1_finetune
+params:
+  iterations: 1500
+  num_envs: 256
+  workers: 14
+  steps_per_env: 24
+  loads: [0.7, 1.2]
+  flat_share: 0.3
+  patch_m: 20.0
+  max_p90_deg: 30.0
+  critic_warmup: 50
+  eval_every: 250
+  eval_patches: 12
+  eval_loads: [0.877, 1.0, 1.17]
+  seed: 0
+  lr: 0.0001
+  entropy: 0.002
+  init_std: 0.15
+  robot: go1_hl_cool
+  payload_layout: panniers
+  init: runs/20261116_001412_go1_finetune/go1_lidar_best.pt
+  job: A
+  route_share: 0.2
+  fall_upright: 0.3
+  height_scan: true
+  rocks_per_m2: 0.3
+  rocks_max_m: 0.15
+  rocks_cluster: 6
+  stress:
+    push_mps: [0.5, 2.5]
+    push_every_s: [2.0, 5.0]
+    noise_x: [1.0, 4.0]
+    lag_steps: [0, 3]
+    motor_frac: [0.7, 1.0]
+    friction: [0.15, 1.0]
+    load_shift_fwd: [-0.1, 0.2]
+    load_shift_side: [-0.1, 0.1]
+    p_on: 0.5
+  balance_weight: 5.0
