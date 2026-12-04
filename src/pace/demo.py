@@ -423,7 +423,7 @@ class WalkerPanel:
     single steps. A fall is detected on one step and the robot stood up on the next, so the
     window can show the fallen robot; the physics is the same."""
 
-    def __init__(self, run: Run):
+    def __init__(self, run: Run, **env_extra):
         from pace.play import quincy_job
         from pace.registry import ROBOTS, WALKERS
 
@@ -436,7 +436,13 @@ class WalkerPanel:
         else:
             kwargs, robot, layout, frac = {}, "go1", "top", run.load_frac
         self.env, _ = ROBOTS.get(robot)(
-            frac, terrain=tile, max_steps=10**9, payload_layout=layout, noise=True, **kwargs
+            frac,
+            terrain=tile,
+            max_steps=10**9,
+            payload_layout=layout,
+            noise=True,
+            **kwargs,
+            **env_extra,
         )
         self.walker = WALKERS.get("go1_ppo")(self.env, run.policy)
         self.follower = RouteFollower(self.xy)
@@ -698,10 +704,13 @@ class BotPanel:
                 closer.close()
 
 
-def make_panel(run: Run | Bot):
+def make_panel(run: Run | Bot, cinematic: bool = False):
+    """``cinematic``: Go1-family route runs get the presentation look (``pace.sim.look``)."""
     if isinstance(run, Bot):
         return BotPanel(run)
-    return LeaperPanel(run) if run.kind == "leaper" else WalkerPanel(run)
+    if run.kind == "leaper":
+        return LeaperPanel(run)
+    return WalkerPanel(run, cinematic=True) if cinematic else WalkerPanel(run)
 
 
 def status_line(p) -> str:
@@ -785,17 +794,21 @@ def play_window(
     speed: int = DEFAULT_SPEED,
     snapshot: str = "",
     snapshot_at_s: float = 30.0,
+    cinematic: bool = False,
 ) -> None:
     """Open the window and play the demo until it is closed. ``snapshot`` saves one frame to
-    that PNG once ``snapshot_at_s`` simulated seconds have played, then closes the window."""
+    that PNG once ``snapshot_at_s`` simulated seconds have played, then closes the window.
+    ``cinematic``: sky, sun and shadows, with the balance markers on (key B toggles them)."""
     import glfw
     import mujoco
 
     from pace.play import draw_route
+    from pace.sim.balance import measure
+    from pace.sim.look import BalanceOverlay
 
     if not glfw.init():
         raise RuntimeError("could not open a window (GLFW failed to start)")
-    panels = [make_panel(r) for r in demo.runs]
+    panels = [make_panel(r, cinematic) for r in demo.runs]
     for p, r in zip(panels, demo.runs, strict=True):
         if seed_offset:
             p.restart(r.seed + seed_offset)
@@ -816,9 +829,11 @@ def play_window(
     views = []
     for p in panels:
         p.model.vis.map.znear = 0.002
-        p.model.vis.headlight.ambient[:] = 0.7
-        p.model.vis.headlight.diffuse[:] = 0.7
-        p.model.vis.quality.shadowsize = 0  # the lidar ground is drawn once per frame, not twice
+        styled = bool(getattr(getattr(p, "env", None), "cinematic", False))
+        if not styled:
+            p.model.vis.headlight.ambient[:] = 0.7
+            p.model.vis.headlight.diffuse[:] = 0.7
+            p.model.vis.quality.shadowsize = 0  # the lidar ground is drawn once, not twice
         cam = mujoco.MjvCamera()
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
         cam.elevation = -18.0
@@ -834,13 +849,15 @@ def play_window(
                 "yaw": yaw_of(p.data.qpos[3:7]),
                 "hold": 0.0,
                 "falls": 0,
+                "overlay": BalanceOverlay(float(p.env.scale)) if styled else None,
             }
         )
-        for flag in (mujoco.mjtRndFlag.mjRND_SHADOW, mujoco.mjtRndFlag.mjRND_REFLECTION):
-            views[-1]["scene"].flags[flag] = 0
+        if not styled:
+            for flag in (mujoco.mjtRndFlag.mjRND_SHADOW, mujoco.mjtRndFlag.mjRND_REFLECTION):
+                views[-1]["scene"].flags[flag] = 0
 
     ui = {"paused": False, "speed": speed, "wide": False, "zoom": 1.0, "az": 0.0, "el": 0.0}
-    ui |= {"clock": 0.0, "restart": None, "drag": None, "windowed": None}
+    ui |= {"clock": 0.0, "restart": None, "drag": None, "windowed": None, "balance": cinematic}
 
     def on_key(_w, key, _sc, action, _mods):
         if action != glfw.PRESS:
@@ -857,6 +874,8 @@ def play_window(
             ui["restart"] = 1
         elif key == glfw.KEY_C:
             ui["wide"] = not ui["wide"]
+        elif key == glfw.KEY_B:
+            ui["balance"] = not ui["balance"]
         elif key == glfw.KEY_F:
             if ui["windowed"] is None:
                 ui["windowed"] = (*glfw.get_window_pos(window), *glfw.get_window_size(window))
@@ -889,7 +908,8 @@ def play_window(
     glfw.set_scroll_callback(window, on_scroll)
 
     keys = (
-        "Space pause | Up/Down speed | R replay | N new seed | C camera | F fullscreen | Esc quit"
+        "Space pause | Up/Down speed | R replay | N new seed | C camera | B balance | "
+        "F fullscreen | Esc quit"
     )
     last = time.perf_counter()
     try:
@@ -944,6 +964,8 @@ def play_window(
                 cam.distance = p.camera_m * ui["zoom"] * wide
                 cam.azimuth = math.degrees(v["yaw"]) + CAMERA_SIDE_DEG + ui["az"]
                 cam.elevation = (-42.0 if ui["wide"] else -18.0) + ui["el"]
+                show = bool(ui["balance"] and v["overlay"] is not None)
+                v["opt"].flags[mujoco.mjtVisFlag.mjVIS_CONTACTFORCE] = int(show)
                 mujoco.mjv_updateScene(
                     p.model,
                     p.data,
@@ -958,6 +980,8 @@ def play_window(
                     near = v["route"][off_m < ROUTE_DRAW_M * wide]
                     if len(near) > 1:
                         draw_route(v["scene"], near, width=0.025 * max(1.0, wide / 2))
+                if show:
+                    v["overlay"].draw(v["scene"], measure(p.env), p.ground_z)
                 mujoco.mjr_render(rect, v["scene"], v["ctx"])
                 lines = [status_line(p), p.run.note]
                 if p.extra():
@@ -993,7 +1017,7 @@ def play_window(
                 mujoco.mjtFont.mjFONT_NORMAL,
                 mujoco.mjtGridPos.mjGRID_BOTTOMRIGHT,
                 full,
-                keys if fb_w > 2600 else "Space | Up/Down | R | N | C | F | Esc",
+                keys if fb_w > 2600 else "Space | Up/Down | R | N | C | B | F | Esc",
                 "",
                 views[0]["ctx"],
             )

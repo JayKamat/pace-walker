@@ -27,6 +27,8 @@ when is it cheaper than a drone?
 | CMA-ES | Black-box search: sample settings, keep the best, shift, repeat | A fair tuned baseline between the stock trot and SAC | `play.py` (`GAIT_BANDS`), `gait/search.py` | 28 |
 | Terrain-adaptive gait (gain scheduling) | Five trot settings, one per slope band (edges ±2°, ±7°), picked from the slope 1.5 m ahead, switched after 0.5 s | Biggest win so far: job A least-cost time 30.2 → 12.3 min (PRELIMINARY) | `play.py` (`TerrainGait`) | 28 |
 | Balance reflex | Feedback rule: as the nose rises, shorten the front legs | Every fall seen was a backflip. Falls 5.8 → 0.3 but stalls 8 → 17: a trade-off | `play.py` (`balance_offsets`) | 46 |
+| Capture point (Pratt 2006; Englsberger 2011) | Treat the robot as an inverted pendulum: the point COM + velocity / ω, ω = √(g / height), is where a foot must land to stop. Its distance inside the box the four feet span is a live balance margin | One number that shows balance on screen and drops before a fall; candidate input and reward term for a balance-aware walker | `sim/balance.py`, `sim/look.py`, `film.py` | — |
+| Balance stress test | Shoves, noisy sensors, control lag, weak motors, slippery ground and a shifted load, each at rising strength, on flat ground | Finds where today's walker breaks before training a sturdier one | `sim/stress.py`, `pace stress` | — |
 | SAC policy conditioned on payload | Soft Actor-Critic learns by trial and error (reward + entropy bonus); payload is an input | The learned side of baseline vs learned | ARC-RL `main.py`, `train/finetune.py` | 24–27 |
 | 90 % stop rule | Fine-tune stops when loaded reward reaches 90 % of unloaded | Bounds compute; defines "good enough" | `train/finetune.py` | 27 |
 

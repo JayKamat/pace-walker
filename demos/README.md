@@ -15,9 +15,12 @@ shown is simulation only, and the heavy carrier is a hypothetical robot.
 | `Gait win - Go1 original vs fine-tuned` | Backup | The original walker against our fine-tune, 40 % load |
 | `Carrier 75 kg - original gait vs normal vs cooled` | Backup | Original gait, lidar walker on today's motors, lidar walker on cooled knees |
 | `Carrier 90 kg - original gait vs normal vs cooled` | Backup | The same three at the load where only cooled knees cope |
+| `Balance view - Heavy carrier 110 kg` | 1, 4 | The 110 kg run with sky, shadows and the balance markers below |
+| `Balance view - Carrier 90 kg today vs cooled` | 6 | The 90 kg ladder with the balance markers |
 | `PACE demo menu` | all | Pick any demo from a list |
 
-Keys: Space pause, Up/Down speed, R replay, N new seed, C wide camera, F fullscreen, Esc quit.
+Keys: Space pause, Up/Down speed, R replay, N new seed, C wide camera, B balance markers,
+F fullscreen, Esc quit.
 Drag to turn the camera and scroll to zoom. Playback starts at 10x real time.
 
 The launchers need the local `.venv`, `runs/` and `data/`. Check them with:
@@ -25,3 +28,16 @@ The launchers need the local `.venv`, `runs/` and `data/`. Check them with:
 ```bash
 uv run pace demo --check
 ```
+
+## Balance markers and films
+
+`pace demo <name> --cinematic` (and the "Balance view" launchers) draw, for the Go1-family
+robots: a white ball at the centre of mass with a line to the ground, the box the four feet
+span (green: balanced, amber: capture point within 5 cm of its edge, red: outside), white
+rings under feet in contact, yellow contact force arrows, the blue capture point (where a foot
+must land to stop; see `pace.sim.balance`) and fading footprints. B toggles them.
+
+`pace film carrier --seconds 30` renders the same view to an mp4 with a HUD (load, speed,
+joint power, tilt, capture margin, hottest motor, a top-down balance radar and a 10 s margin
+chart): `data/interim/films/carrier.mp4`. `--push 1.2` shoves the robot sideways every 3 s;
+`--orbit 4` circles the camera. Simulation only.

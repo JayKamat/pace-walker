@@ -185,10 +185,12 @@ GYRO_HZ, GYRO_DAMPING, GYRO_MAX_NM = 8.0, 1.0, 300.0
 
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
                 start: str = "west", payload_body: bool = False, visual: bool = True,
-                scale: float = 1.0, payload_layout: str = "top"):  # fmt: skip
+                scale: float = 1.0, payload_layout: str = "top",
+                cinematic: bool = False):  # fmt: skip
     """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
     starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
-    always adds the box so its mass can be changed per episode)."""
+    always adds the box so its mass can be changed per episode). ``cinematic`` changes only the
+    look (sky, sun, shadows; ``pace.sim.look.style_spec``), never the physics."""
     import mujoco
 
     pg, men = fetch_go1_assets()
@@ -222,7 +224,13 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
             from pace.sim.heightfield import terrain_image
 
             png = Path(tempfile.mkdtemp(prefix="pace_tex_")) / "terrain.png"
-            Image.fromarray(terrain_image(terrain)[::-1]).save(png)  # image row 0 = north
+            if cinematic:
+                from pace.sim.look import natural_image
+
+                picture = natural_image(terrain)
+            else:
+                picture = terrain_image(terrain)
+            Image.fromarray(picture[::-1]).save(png)  # image row 0 = north
             spec.add_texture(name="lidar", type=mujoco.mjtTexture.mjTEXTURE_2D, file=str(png))
             spec.add_material(name="lidar", textures=["", "lidar"], texuniform=False,
                               texrepeat=[1, 1])  # fmt: skip
@@ -255,6 +263,10 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
                           size=[v * scale for v in half],
                           mass=max(payload_frac * robot_kg, 1e-6) / len(boxes),
                           contype=0, conaffinity=0, rgba=[0.9, 0.45, 0.1, 1])  # fmt: skip
+    if cinematic and visual:
+        from pace.sim.look import style_spec
+
+        style_spec(spec, terrain is not None)
     m = spec.compile()
     m.opt.timestep = SIM_DT
     m.opt.ccd_iterations = 20
@@ -262,8 +274,13 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     m.dof_damping[6:] = KD * scale**4.5
     m.actuator_gainprm[:, 0] = KP * scale**4
     m.actuator_biasprm[:, 1] = -KP * scale**4
-    m.vis.headlight.ambient[:] = 0.45
-    m.vis.headlight.diffuse[:] = 0.6
+    if cinematic:
+        from pace.sim.look import style_model
+
+        style_model(m, arrow_m=0.4 * scale)
+    else:
+        m.vis.headlight.ambient[:] = 0.45
+        m.vis.headlight.diffuse[:] = 0.6
     return m
 
 
@@ -301,7 +318,7 @@ class Go1Env(gym.Env):
 
     def _build(self, payload_frac, terrain, start, payload_body):
         return build_model(payload_frac, terrain, start, payload_body, self.visual, self.scale,
-                           self.payload_layout)  # fmt: skip
+                           self.payload_layout, self.cinematic)  # fmt: skip
 
     def _setup_sensors(self, m) -> None:
         self.imu = m.site("imu").id
@@ -321,9 +338,10 @@ class Go1Env(gym.Env):
                  motor_peak_nm: float | None = None, motor_rated_nm: float | None = None,
                  thermal_tau_s: float = 30.0, payload_layout: str = "top",
                  fall_upright: float = 0.0, height_scan: bool = False,
-                 scan_noise: bool | None = None):  # fmt: skip
+                 scan_noise: bool | None = None, cinematic: bool = False):  # fmt: skip
         import mujoco
 
+        self.cinematic = bool(cinematic)  # presentation look only (pace.sim.look)
         self.payload_layout = payload_layout
         # an episode ends when the trunk's up-vector z drops below this: 0 is Playground's
         # rule (upside down); FALL_UPRIGHT (0.3, ~70 deg) matches how route runs count a fall
