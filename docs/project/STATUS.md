@@ -576,6 +576,19 @@ forward load, and on clean held-out Quincy patches it fell more (88 % load 0 →
 one fall ≈ 8 points). Not swapped in. Second try: `go1_hl_cool_balance_v2.yaml`. Mac baselines
 differ slightly from the cloud run above (shove 2 m/s 7 vs 4 of 30).
 
+### Second balance-aware retrain (PRELIMINARY, simulation only)
+
+`go1_hl_cool_balance_v2.yaml` on Jay's Mac, 3,000 iterations in 16 min, run
+`20261204_035407_go1_finetune`, stress test `20261204_041103_stress`. Falls out of 30,
+before / v1 / v2: shove 3 m/s 27 / 25 / 22; noise ×8 6 / 1 / 7; lag 80 ms 30 / 2 / 3;
+motors 60 % 24 / 29 / 25; friction 0.15 5 / 18 / 0; load 38 cm forward 14 / 30 / 0; load
+28 cm sideways 19 / 0 / 0; all at once 30 / 30 / 30. Total over the 28 levels: 409 / 405 / 349.
+Clean held-out Quincy patches at 88 / 100 / 117 % load: fell 0 / 0 / 8 % before, 8 / 8 / 17 %
+after (12 patches; one fall ≈ 8 points); distance about the same (12.1–13.2 m vs 12.9–13.1 m).
+Iterations 1000 and 2500 had no falls at 88 and 100 % load, but only the final weights were
+kept; `finetune_go1` now keeps every evaluated checkpoint (`go1_finetuned_it<N>.pt`).
+Shoves of 4 m/s and more topple every walker.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

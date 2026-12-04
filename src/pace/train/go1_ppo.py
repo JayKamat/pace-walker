@@ -18,6 +18,7 @@ through ``tanh`` in the environment, matching the pretrained policy. Simulation 
 from __future__ import annotations
 
 import csv
+import shutil
 import multiprocessing as mp
 import time
 from pathlib import Path
@@ -502,6 +503,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
             done += n
             ckpt = export_actor(actor, pretrained, out_dir / "go1_finetuned.pt",
                                 iteration=done, loads=list(loads))  # fmt: skip
+            shutil.copy(ckpt, out_dir / f"go1_finetuned_it{done}.pt")  # keep every checkpoint
             record(done, ckpt)
     finally:
         env.close()
