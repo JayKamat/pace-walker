@@ -553,6 +553,29 @@ Read: the walker tolerates each stress alone at moderate levels, has sharp cliff
 never included shoves, lag, motor weakness or a sliding load, which is the next step
 (a walker trained against these, with the capture point as an input or reward term).
 
+### First balance-aware retrain (PRELIMINARY, simulation only)
+
+`go1_hl_cool_balance.yaml` on Jay's Mac, 1,500 iterations in 8 min 21 s, run
+`20261204_034342_go1_finetune`. Stress tests `20261204_034323_stress` (before) and
+`20261204_035253_stress` (after), 30 walks per level, falls before → after:
+
+| Stress | Before | After |
+|---|---|---|
+| none (capture margin, 5th percentile) | 0 (+9.0 cm) | 0 (+13.2 cm) |
+| shove 2 / 3 m/s | 7 / 27 | 5 / 25 |
+| noise ×8 | 6 | 1 |
+| lag 80 ms | 30 | 2 |
+| motors 60 % | 24 | 29 |
+| friction 0.15 | 5 | 18 |
+| load 38 cm forward | 14 | 30 |
+| load 28 cm sideways | 19 | 0 |
+| all at once | 30 | 30 |
+
+A trade, not a win: better with lag, noise and a sideways load, worse on slippery ground and a
+forward load, and on clean held-out Quincy patches it fell more (88 % load 0 → 17 %, 12 patches,
+one fall ≈ 8 points). Not swapped in. Second try: `go1_hl_cool_balance_v2.yaml`. Mac baselines
+differ slightly from the cloud run above (shove 2 m/s 7 vs 4 of 30).
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
