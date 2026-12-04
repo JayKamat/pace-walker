@@ -69,4 +69,14 @@ def test_stresses_apply_and_push_moves_the_robot():
 
 def test_ladder_has_every_kind():
     kinds = {s.tags.get("kind", "none") for s in stress_ladder()}
-    assert kinds == {"none", "push", "noise", "lag", "motors", "friction", "load_fwd", "load_side"}
+    assert kinds == {
+        "none",
+        "push",
+        "noise",
+        "lag",
+        "motors",
+        "friction",
+        "load_fwd",
+        "load_side",
+        "combined",
+    }

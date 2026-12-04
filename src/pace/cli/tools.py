@@ -178,6 +178,7 @@ def stress(
     """Balance stress test: shoves, noise, lag, weak motors, slippery ground, shifted load."""
     import csv
     import json
+    from pathlib import Path
 
     os.environ.setdefault("MUJOCO_GL", "disable")
     from pace.demo import CARRIER_KG, LIDAR_WALKER
@@ -208,7 +209,15 @@ def stress(
             f"{s['stress']:<20} falls {s['falls']:>2}/{s['walks']}   "
             f"margin p05 {s['margin_p05_cm']:+5.1f} cm   mean {s['margin_mean_cm']:+5.1f} cm"
         )
-    finish_run(run, {"results": run / "results.csv", "summary": run / "summary.json"})
+    from pace.sim.stress import plot_summary
+
+    fig = run / "stress.png"
+    plot_summary(
+        summary, fig, f"Where balance breaks: heavy carrier, {load_kg:g} kg, {Path(policy).stem}"
+    )
+    finish_run(
+        run, {"results": run / "results.csv", "summary": run / "summary.json", "figure": fig}
+    )
     typer.echo(f"run folder: {run} (simulation only)")
 
 

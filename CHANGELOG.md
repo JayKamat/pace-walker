@@ -5,6 +5,11 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 ## Unreleased
 
+- `pace film`: a demo run rendered to mp4 with sky, shadows, a follow camera, balance markers
+  (centre of mass, foot box, capture point, contact forces) and a HUD; `--push` shoves it.
+  `pace demo --cinematic` shows the markers live (key B).
+- `pace stress`: the heavy carrier under shoves, sensor noise, lag, weak motors, low
+  friction and a shifted load, with a fall-rate figure.
 - `pace demo` and the `demos/` launchers: the progress deck's job A runs played live, with
   comparisons side by side on one clock.
 - `pace demo lineup` shows every robot we tried; `leaper-gait`, `go1-gait`, `carrier-75kg` and

@@ -122,43 +122,56 @@ class StressedEnv:
 
 
 def stress_ladder(scale: float = 1.0) -> list[Stress]:
-    """The default sweep: each stress at rising strength (load shifts scale with the robot)."""
+    """The default sweep: each stress at rising strength (load shifts scale with the robot),
+    then all of them at once at a moderate level."""
     out = [Stress("none")]
     out += [
         Stress(f"push {v:g} m/s", push_mps=v, tags={"kind": "push", "level": v})
-        for v in (0.5, 1.0, 1.5, 2.0, 2.5)
+        for v in (1.0, 2.0, 3.0, 4.0, 5.0)
     ]
     out += [
         Stress(f"noise x{v:g}", noise_x=v, tags={"kind": "noise", "level": v})
-        for v in (2.0, 4.0, 8.0)
+        for v in (4.0, 8.0, 16.0)
     ]
     out += [
         Stress(f"lag {20 * v} ms", lag_steps=v, tags={"kind": "lag", "level": 20 * v})
-        for v in (1, 2, 3, 4)
+        for v in (1, 2, 3, 4, 5)
     ]
     out += [
-        Stress(f"motors {int(100 * v)} %", motor_frac=v, tags={"kind": "motors", "level": v})
-        for v in (0.85, 0.7, 0.55)
+        Stress(f"motors {round(100 * v)} %", motor_frac=v, tags={"kind": "motors", "level": v})
+        for v in (0.8, 0.7, 0.6, 0.5)
     ]
     out += [
         Stress(f"friction {v:g}", friction=v, tags={"kind": "friction", "level": v})
-        for v in (0.4, 0.25, 0.15)
+        for v in (0.3, 0.15, 0.08)
     ]
     out += [
         Stress(
-            f"load {int(100 * v)} cm fwd",
+            f"load {round(100 * v * scale)} cm fwd",
             load_shift_m=(v * scale, 0.0, 0.0),
-            tags={"kind": "load_fwd", "level": v},
+            tags={"kind": "load_fwd", "level": round(100 * v * scale)},
         )
-        for v in (0.1, 0.2)
+        for v in (0.1, 0.2, 0.3)
     ]
     out += [
         Stress(
-            f"load {int(100 * v)} cm side",
+            f"load {round(100 * v * scale)} cm side",
             load_shift_m=(0.0, v * scale, 0.0),
-            tags={"kind": "load_side", "level": v},
+            tags={"kind": "load_side", "level": round(100 * v * scale)},
         )
-        for v in (0.05, 0.1)
+        for v in (0.05, 0.1, 0.15)
+    ]
+    out += [
+        Stress(
+            "all at once",
+            push_mps=2.0,
+            noise_x=4.0,
+            lag_steps=2,
+            motor_frac=0.8,
+            friction=0.3,
+            load_shift_m=(0.1 * scale, 0.05 * scale, 0.0),
+            tags={"kind": "combined", "level": 1},
+        )
     ]
     return out
 
@@ -171,6 +184,12 @@ def walk_stressed(job: tuple) -> dict:
     from pace.sim.go1 import FALL_UPRIGHT
 
     robot, kwargs, policy, stress, seed, seconds, speed = job
+    try:  # one thread per worker: parallel workers each running many torch threads crawl
+        import torch
+
+        torch.set_num_threads(1)
+    except ImportError:
+        pass
     env, _ = ROBOTS.get(robot)(**kwargs, visual=False, command=(speed, 0.0, 0.0), noise=True)
     s_env = StressedEnv(env, stress, seed)
     walker = WALKERS.get("go1_ppo")(env, policy)
@@ -230,3 +249,70 @@ def summarize(rows: list[dict]) -> list[dict]:
 
 def stress_dict(s: Stress) -> dict:
     return asdict(s)
+
+
+KIND_TITLES = {
+    "push": ("Side shove", "velocity change (m/s)"),
+    "noise": ("Noisy sensors", "x normal noise"),
+    "lag": ("Control lag", "delay (ms)"),
+    "motors": ("Weak motors", "strength (%)"),
+    "friction": ("Slippery ground", "friction"),
+    "load_fwd": ("Load slid forward", "shift (cm)"),
+    "load_side": ("Load slid sideways", "shift (cm)"),
+}
+
+
+def plot_summary(summary: list[dict], path, title: str) -> None:
+    """Small multiples: fall rate against stress strength, one panel per stress kind, with
+    the unstressed walk as the first bar of each."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    base = next(s for s in summary if s["kind"] == "none")
+    combo = next((s for s in summary if s["kind"] == "combined"), None)
+    fig, axes = plt.subplots(2, 4, figsize=(13, 6.2), sharey=True)
+    ink, muted, bar = "#1f2430", "#6b7280", "#2f6fdf"
+    for ax, (kind, (name, xlabel)) in zip(axes.ravel(), KIND_TITLES.items(), strict=False):
+        rows = [s for s in summary if s["kind"] == kind]
+        pct = 100 if kind == "motors" else 1
+        labels = ["none"] + [f"{round(pct * s['level'], 2):g}" for s in rows]
+        rates = [100 * base["fall_rate"]] + [100 * s["fall_rate"] for s in rows]
+        x = np.arange(len(labels))
+        ax.bar(x, rates, width=0.6, color=[muted] + [bar] * len(rows), zorder=2)
+        for xi, r in zip(x, rates, strict=True):
+            ax.text(xi, r + 2, f"{r:.0f}", ha="center", va="bottom", fontsize=9, color=ink)
+        ax.set_xticks(x, labels, fontsize=9)
+        ax.set_title(name, fontsize=11, color=ink, loc="left")
+        ax.set_xlabel(xlabel, fontsize=9, color=muted)
+        ax.set_ylim(0, 112)
+        ax.grid(axis="y", color="#e5e7eb", zorder=0)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    last = axes.ravel()[-1]
+    last.axis("off")
+    if combo is not None:
+        last.text(
+            0.02,
+            0.62,
+            "All at once",
+            fontsize=11,
+            color=ink,
+            weight="bold",
+            transform=last.transAxes,
+        )
+        rate = f"{100 * combo['fall_rate']:.0f} % of walks fall"
+        last.text(0.02, 0.46, rate, fontsize=16, color=ink, transform=last.transAxes)
+        what = "2 m/s shove, x4 noise, 40 ms lag,\n80 % motors, friction 0.3,\n"
+        what += "load slid 19 cm fwd + 9 cm side"
+        last.text(0.02, 0.18, what, fontsize=9, color=muted, transform=last.transAxes)
+    axes[0, 0].set_ylabel("walks that fall (%)", color=ink)
+    axes[1, 0].set_ylabel("walks that fall (%)", color=ink)
+    fig.suptitle(title, x=0.01, ha="left", fontsize=13, color=ink)
+    note = "SIMULATION ONLY | HYPOTHETICAL ROBOT | PRELIMINARY | 30 walks of 20 s per bar, "
+    note += "flat ground, 0.8 m/s"
+    fig.text(0.01, 0.005, note, fontsize=8, color=muted)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.95))
+    fig.savefig(path, dpi=160)
+    plt.close(fig)

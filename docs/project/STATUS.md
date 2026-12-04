@@ -519,6 +519,40 @@ hidden-rock levels x 0/30/60/90 kg x 0.5/0.8/1.1 m/s) give, at 0.8 m/s on rock-f
   `benchmarks.py`); outputs in `data/interim/cost/patch_energy/`. `follow_route_go1` takes
   `on_step=` for per-step logging such as the power model.
 
+## Balance view and balance stress test (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+Runs in this section: Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, 4 Dec 2026,
+run folder `20261204_074630_stress`. Rebuild with `pace stress --seeds 30 --workers 4`
+(figure: `reports/figures/stress_ladder_carrier90.png`).
+
+**Look.** `pace film <demo>` renders a demo run to mp4 with sky, a sun that casts the robot's
+shadow, a natural ground texture, a smooth follow camera and a HUD; `pace demo <demo>
+--cinematic` shows the same live (key B toggles the markers). Markers: centre of mass, the
+box the four feet span, feet in contact, contact force arrows, the capture point and
+footprints (`pace.sim.look`, `pace.sim.balance`). The look never changes the physics (test
+`test_cinematic_look_keeps_the_physics`). `--push 1.2` shoves the robot sideways every 3 s.
+
+**Stress test.** Heavy carrier with cooled knees, 90 kg side packs, lidar walker
+(`go1_lidar_best.pt`), flat ground, 0.8 m/s, 30 walks of 20 s per level. Percent of walks
+that fall:
+
+| Stress | Levels → fall rate |
+|---|---|
+| none | 0 % |
+| side shove (velocity change) | 1 m/s 0 %, 2 m/s 13 %, 3 m/s 83 %, 4–5 m/s 100 % |
+| sensor noise (× training noise) | ×4 0 %, ×8 13 %, ×16 100 % |
+| control lag | 20–40 ms 0 %, 60 ms 3 %, 80–100 ms 100 % |
+| motor strength | 80–70 % 0 %, 60 % 80 %, 50 % 100 % |
+| ground friction | 0.3 0 %, 0.15 17 %, 0.08 100 % |
+| load slid forward | 19 cm 0 %, 38 cm 53 %, 57 cm 100 % |
+| load slid sideways | 9–19 cm 0 %, 28 cm 63 % |
+| all at once (2 m/s, ×4, 40 ms, 80 %, 0.3, 19 + 9 cm) | 100 % |
+
+Read: the walker tolerates each stress alone at moderate levels, has sharp cliffs (lag past
+60 ms, motors under 70 %), and falls every time when moderate stresses combine. Training
+never included shoves, lag, motor weakness or a sliding load, which is the next step
+(a walker trained against these, with the capture point as an input or reward term).
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
