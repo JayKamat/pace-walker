@@ -25,6 +25,7 @@ from pace.paths import INTERIM
 OUT = INTERIM / "films" / "compare"
 FPS = 25  # 2 control steps (40 ms) per frame: real time
 BANNER_PX, FOOTER_PX = 92, 44
+FALL_HOLD_S = 0.25  # simulated seconds shown after a fall before the panel freezes
 COLORS = ((154, 163, 178), (224, 145, 42), (47, 111, 223))  # before, v1, v2 (fixed order)
 
 
@@ -130,8 +131,8 @@ class _Lane:
         from pace.sim.go1 import FALL_UPRIGHT
 
         for _ in range(n):
-            if self.fell_at is not None and self.k * self.env.dt > self.fell_at + 1.5:
-                return  # hold the fallen robot still on screen
+            if self.fell_at is not None and self.k * self.env.dt > self.fell_at + FALL_HOLD_S:
+                return  # freeze: only the feet collide, so a fallen trunk would sink
             self.s_env.step(self.policy.act())
             self.k += 1
             if self.s_env.pushing:
