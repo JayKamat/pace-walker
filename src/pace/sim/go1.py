@@ -350,6 +350,7 @@ class Go1Env(gym.Env):
         self.height_scan = bool(height_scan)
         self.scan_noise = noise if scan_noise is None else bool(scan_noise)
         self._scan = np.zeros(SCAN_N)
+        self.scan_world, self.scan_valid = np.zeros((SCAN_N, 3)), np.zeros(SCAN_N, dtype=bool)
         self._scan_bias, self._chunk, self._chunk_left = 0.0, None, 0
 
         # motor heat model: every joint may use ``motor_peak_nm`` in bursts, but once its
@@ -486,6 +487,11 @@ class Go1Env(gym.Env):
                 grid[r0 : r0 + nr, c0 : c0 + nc] = 0.0
                 self._chunk_left -= SCAN_EVERY
         self._scan = np.clip(h, -SCAN_CLIP, SCAN_CLIP)
+        # for drawing what the walker saw: where each return landed (world x, y, the ground
+        # height the reading implies) and whether it was a real return or a dropped one (0)
+        z_seen = self.data.qpos[2] - stand - self._scan * self.scale
+        self.scan_world = np.column_stack([p, z_seen])
+        self.scan_valid = self._scan != 0.0
 
     # -- episode --------------------------------------------------------------------------
     def _sample_command(self) -> np.ndarray:

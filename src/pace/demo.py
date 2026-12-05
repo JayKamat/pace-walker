@@ -804,7 +804,7 @@ def play_window(
 
     from pace.play import draw_route
     from pace.sim.balance import measure
-    from pace.sim.look import BalanceOverlay
+    from pace.sim.look import BalanceOverlay, SensorOverlay
 
     if not glfw.init():
         raise RuntimeError("could not open a window (GLFW failed to start)")
@@ -850,6 +850,7 @@ def play_window(
                 "hold": 0.0,
                 "falls": 0,
                 "overlay": BalanceOverlay(float(p.env.scale)) if styled else None,
+                "sensors": SensorOverlay(float(p.env.scale)) if styled else None,
             }
         )
         if not styled:
@@ -858,6 +859,7 @@ def play_window(
 
     ui = {"paused": False, "speed": speed, "wide": False, "zoom": 1.0, "az": 0.0, "el": 0.0}
     ui |= {"clock": 0.0, "restart": None, "drag": None, "windowed": None, "balance": cinematic}
+    ui["sensors"] = cinematic
 
     def on_key(_w, key, _sc, action, _mods):
         if action != glfw.PRESS:
@@ -876,6 +878,8 @@ def play_window(
             ui["wide"] = not ui["wide"]
         elif key == glfw.KEY_B:
             ui["balance"] = not ui["balance"]
+        elif key == glfw.KEY_L:
+            ui["sensors"] = not ui["sensors"]
         elif key == glfw.KEY_F:
             if ui["windowed"] is None:
                 ui["windowed"] = (*glfw.get_window_pos(window), *glfw.get_window_size(window))
@@ -908,7 +912,7 @@ def play_window(
     glfw.set_scroll_callback(window, on_scroll)
 
     keys = (
-        "Space pause | Up/Down speed | R replay | N new seed | C camera | B balance | "
+        "Space pause | Up/Down speed | R replay | N new seed | C camera | B balance | L lidar | "
         "F fullscreen | Esc quit"
     )
     last = time.perf_counter()
@@ -982,6 +986,8 @@ def play_window(
                         draw_route(v["scene"], near, width=0.025 * max(1.0, wide / 2))
                 if show:
                     v["overlay"].draw(v["scene"], measure(p.env), p.ground_z)
+                if ui["sensors"] and v["sensors"] is not None:
+                    v["sensors"].draw(v["scene"], p.env)
                 mujoco.mjr_render(rect, v["scene"], v["ctx"])
                 lines = [status_line(p), p.run.note]
                 if p.extra():
@@ -1017,7 +1023,7 @@ def play_window(
                 mujoco.mjtFont.mjFONT_NORMAL,
                 mujoco.mjtGridPos.mjGRID_BOTTOMRIGHT,
                 full,
-                keys if fb_w > 2600 else "Space | Up/Down | R | N | C | B | F | Esc",
+                keys if fb_w > 2600 else "Space | Up/Down | R | N | C | B | L | F | Esc",
                 "",
                 views[0]["ctx"],
             )

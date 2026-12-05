@@ -20,7 +20,7 @@ shown is simulation only, and the heavy carrier is a hypothetical robot.
 | `PACE demo menu` | all | Pick any demo from a list |
 
 Keys: Space pause, Up/Down speed, R replay, N new seed, C wide camera, B balance markers,
-F fullscreen, Esc quit.
+L lidar scan, F fullscreen, Esc quit.
 Drag to turn the camera and scroll to zoom. Playback starts at 10x real time.
 
 The launchers need the local `.venv`, `runs/` and `data/`. Check them with:
@@ -41,3 +41,11 @@ must land to stop; see `pace.sim.balance`) and fading footprints. B toggles them
 joint power, tilt, capture margin, hottest motor, a top-down balance radar and a 10 s margin
 chart): `data/interim/films/carrier.mp4`. `--push 1.2` shoves the robot sideways every 3 s;
 `--orbit 4` circles the camera. Simulation only.
+
+**Sensors (key L, on in films).** Faint cyan dots are the walker's 35-point height scan, drawn
+where each return landed at the height the walker *read* (noise, bias and dropped returns
+included; dropped ones are grey rings); it refreshes at 10 Hz like in training. Hair-thin rays
+run from an assumed lidar on the head; the simulator reads ground heights directly, so the rays
+show geometry, not a modelled beam. Small x/y/z axes mark the IMU. In films, a panel shows this
+step's network inputs (scan grid, IMU tilt and turn rate, command) and its 12 joint-target
+outputs.

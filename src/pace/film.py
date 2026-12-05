@@ -39,6 +39,7 @@ class Shot:
     forces: bool = True
     overlay: bool = True
     hud: bool = True
+    sensors: bool = True  # draw the height scan, rays and IMU (pace.sim.look.SensorOverlay)
     push_mps: float = 0.0  # shove the robot sideways every PUSH_EVERY_S by this velocity change
 
 
@@ -89,6 +90,7 @@ class Hud:
         yaw: float,
         t_s: float,
         heat: tuple[float, float] | None,
+        env=None,
     ) -> None:
         from PIL import ImageDraw
 
@@ -128,7 +130,102 @@ class Hud:
                 fill=col,
             )
         self._radar(d, b, yaw)
+        if env is not None:
+            self._io(d, env)
         self._strip(d, b, t_s)
+
+    def _io(self, d, env) -> None:
+        """What goes into the walker's network and what comes out, this control step: the
+        height scan as it was read (heights relative to standing, dropped returns grey), the
+        tilt and turn rate from the IMU, the command, and the 12 joint-target outputs."""
+        k = self.k
+        pw, x1 = int(360 * k), self.w - int(16 * k)
+        x0, y0 = x1 - pw, int(84 * k)
+        cell = int(20 * k)
+        has_scan = bool(getattr(env, "height_scan", False))
+        ph = int(326 * k) if has_scan else int(206 * k)
+        d.rounded_rectangle([x0, y0, x1, y0 + ph], radius=int(10 * k), fill=(12, 16, 24, 165))
+        y = y0 + int(8 * k)
+        d.text(
+            (x0 + int(12 * k), y),
+            "walker inputs -> outputs (this step)",
+            font=self.fs,
+            fill=(220, 226, 236),
+        )
+        y += int(26 * k)
+        if has_scan:
+            from pace.sim.go1 import SCAN_X, SCAN_Y
+
+            grid = np.asarray(env._scan).reshape(SCAN_Y.size, SCAN_X.size)
+            gx0 = x0 + int(12 * k)
+            d.text(
+                (gx0, y),
+                "height scan vs standing, 35 pts, 10 Hz",
+                font=self.fs,
+                fill=(170, 178, 192),
+            )
+            y += int(22 * k)
+            for r in range(SCAN_Y.size):
+                for c in range(SCAN_X.size):
+                    v = float(grid[SCAN_Y.size - 1 - r, c])  # left side of the robot on top
+                    if v == 0.0:
+                        col = (90, 96, 110, 255)
+                    else:  # ground higher than standing (v < 0) -> warm; lower -> cool
+                        t = float(np.clip(-v / 0.15, -1, 1))
+                        col = (
+                            int(120 + 120 * max(t, 0)),
+                            int(170 - 60 * abs(t)),
+                            int(120 + 120 * max(-t, 0)),
+                            255,
+                        )
+                    # columns run from behind (left) to ahead (right) of the robot
+                    cx = gx0 + c * (cell + 2)
+                    cy = y + r * (cell + 2)
+                    d.rectangle([cx, cy, cx + cell, cy + cell], fill=col)
+            lx = gx0 + SCAN_X.size * (cell + 2) + int(8 * k)
+            d.text((lx, y), "ahead ->", font=self.fs, fill=(170, 178, 192))
+            d.text((lx, y + int(22 * k)), "warm: ground nearer", font=self.fs, fill=(230, 160, 120))
+            d.text(
+                (lx, y + int(44 * k)), "cool: ground farther", font=self.fs, fill=(140, 170, 235)
+            )
+            d.text((lx, y + int(66 * k)), "grey: dropped", font=self.fs, fill=(150, 156, 170))
+            y += SCAN_Y.size * (cell + 2) + int(8 * k)
+        g = env.gravity()
+        gyro = env.sensor("gyro")
+        cmd = env.command
+        d.text(
+            (x0 + int(12 * k), y),
+            f"IMU tilt {g[0]:+.2f} {g[1]:+.2f}  turn {gyro[2]:+.2f} rad/s",
+            font=self.fs,
+            fill=(220, 226, 236),
+        )
+        y += int(22 * k)
+        d.text(
+            (x0 + int(12 * k), y),
+            f"command {cmd[0]:.1f} m/s fwd, {cmd[2]:+.2f} rad/s turn",
+            font=self.fs,
+            fill=(220, 226, 236),
+        )
+        y += int(28 * k)
+        d.text(
+            (x0 + int(12 * k), y),
+            "12 joint targets (hip, thigh, knee per leg)",
+            font=self.fs,
+            fill=(170, 178, 192),
+        )
+        y += int(22 * k)
+        act = np.asarray(env.last_act, float)
+        bw = int((pw - int(24 * k)) / 12) - 2
+        mid = y + int(28 * k)
+        for i, a in enumerate(act[:12]):
+            bx = x0 + int(12 * k) + i * (bw + 2) + (i // 3) * 0
+            h = int(26 * k * float(np.clip(a, -1, 1)))
+            col = (120, 200, 255) if a >= 0 else (255, 170, 90)
+            d.rectangle([bx, min(mid, mid - h), bx + bw, max(mid, mid - h)], fill=col)
+        d.line([(x0 + int(12 * k), mid), (x1 - int(12 * k), mid)], fill=(120, 130, 150), width=1)
+        for leg, name in enumerate(("FR", "FL", "RR", "RL")):
+            bx = x0 + int(12 * k) + leg * 3 * (bw + 2)
+            d.text((bx + bw, mid + int(30 * k)), name, font=self.fs, fill=(150, 156, 170))
 
     def _radar(self, d, b, yaw: float) -> None:
         """Top-down view in the robot's frame: foot box, feet down, COM and capture point."""
@@ -264,7 +361,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
     from pace.play import draw_route
     from pace.sim.balance import measure
     from pace.sim.go1 import FALL_UPRIGHT
-    from pace.sim.look import BalanceOverlay, FollowCamera, margin_rgba
+    from pace.sim.look import BalanceOverlay, FollowCamera, SensorOverlay, margin_rgba
 
     env, m, d = panel.env, panel.model, panel.data
     m.vis.global_.offwidth = max(int(m.vis.global_.offwidth), shot.width)
@@ -276,6 +373,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
         opt.flags[mujoco.mjtVisFlag.mjVIS_CONTACTFORCE] = 1
     cam = FollowCamera(distance=panel.camera_m * 0.85, elevation=-14.0)
     overlay = BalanceOverlay(scale=float(env.scale))
+    sensors = SensorOverlay(scale=float(env.scale))
     hud = Hud(title, status, shot.width, shot.height)
     route = _route_points(panel)
     steps_per_frame = max(1, round(shot.speed / FPS / panel.dt))
@@ -325,6 +423,8 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                 )
             if shot.overlay:
                 overlay.draw(renderer.scene, b, panel.ground_z)
+            if shot.sensors:
+                sensors.draw(renderer.scene, env)
             if shot.push_mps > 0 and panel.k - last_push[1] < int(0.6 / panel.dt):
                 _push_arrow(renderer.scene, d.xpos[env.trunk], last_push[0], env.scale)
             img = Image.fromarray(renderer.render())
@@ -351,7 +451,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                 heat = None
                 if getattr(env, "motor_rated_nm", None):
                     heat = (float(np.sqrt(env.heat.max())), float(env.motor_rated_nm))
-                hud.draw(img, rows, b, yaw, t_s, heat)
+                hud.draw(img, rows, b, yaw, t_s, heat, env)
             writer.append_data(np.asarray(img))
             if f % (FPS * 5) == 0:
                 echo(f"  frame {f}/{n_frames}  sim {t_s:.1f} s  falls {panel.falls}")

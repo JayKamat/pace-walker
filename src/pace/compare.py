@@ -99,7 +99,7 @@ class _Lane:
 
         from pace.demo import CARRIER_KG
         from pace.registry import ROBOTS, WALKERS
-        from pace.sim.look import BalanceOverlay, FollowCamera
+        from pace.sim.look import BalanceOverlay, FollowCamera, SensorOverlay
         from pace.sim.stress import StressedEnv
 
         self.walker = walker
@@ -123,6 +123,7 @@ class _Lane:
         self.opt.flags[mujoco.mjtVisFlag.mjVIS_CONTACTFORCE] = 1
         self.cam = FollowCamera(distance=1.5 * float(self.env.CAMERA_M) * 0.95, elevation=-16.0)
         self.overlay = BalanceOverlay(float(self.env.scale))
+        self.sensors = SensorOverlay(float(self.env.scale))
         self.fell_at: float | None = None
         self.k = 0
         self.last_push = (np.zeros(3), -(10**9))
@@ -150,6 +151,7 @@ class _Lane:
         yaw = float(np.arctan2(2 * (q[3] * q[6] + q[4] * q[5]), 1 - 2 * (q[5] ** 2 + q[6] ** 2)))
         self.renderer.update_scene(d, self.cam.update(b.com, yaw), self.opt)
         self.overlay.draw(self.renderer.scene, b, env.ground_z)
+        self.sensors.draw(self.renderer.scene, env)
         if self.k - self.last_push[1] < int(0.6 / env.dt):
             _push_arrow(self.renderer.scene, d.xpos[env.trunk], self.last_push[0], env.scale)
         return self.renderer.render(), b

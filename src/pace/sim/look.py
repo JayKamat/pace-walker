@@ -265,3 +265,62 @@ class FollowCamera:
         self.cam.lookat[:] = self._look
         self.cam.azimuth = self._az
         return self.cam
+
+
+SCAN_RGBA = (0.45, 0.85, 1.0, 0.55)
+RAY_RGBA = (0.55, 0.88, 1.0, 0.09)
+MESH_RGBA = (0.55, 0.88, 1.0, 0.2)
+DROP_RGBA = (0.8, 0.82, 0.86, 0.35)
+
+
+class SensorOverlay:
+    """What the walker senses, drawn faintly around it.
+
+    - **Height scan** (``pace.sim.go1`` ``SCAN_*``): the 35 points (7 along x 5 across, from
+      0.4 m behind to 0.8 m ahead and 0.3 m to each side, x robot scale) where the scan read the
+      ground, at the height *the reading implies*, so sensor noise, the per-episode bias, dropped
+      returns (grey rings, read as level ground) and occluded chunks show up exactly as the
+      walker received them. It refreshes at 10 Hz, as in training, so between updates it stays
+      where it was taken.
+    - **Rays**: faint lines from an *assumed* lidar on the head (the model's ``head`` site) to
+      each return. The simulator samples ground height directly (no ray casting, no
+      occlusion), so the rays show the geometry, not a modelled beam.
+    - **IMU**: short x/y/z axes at the ``imu`` site, where the gyro and velocity sensors sit.
+    """
+
+    def __init__(self, scale: float = 1.0, rays: bool = True):
+        self.s, self.rays = scale, rays
+
+    def draw(self, scene, env) -> None:
+        import mujoco
+
+        s = self.s
+        m, d = env.model, env.data
+        if getattr(env, "height_scan", False) and np.any(env.scan_world):
+            from pace.sim.go1 import SCAN_X, SCAN_Y
+
+            pts, ok = env.scan_world, env.scan_valid
+            head = d.site_xpos[m.site("head").id] + np.array([0.0, 0.0, 0.04 * s])
+            grid = pts.reshape(SCAN_Y.size, SCAN_X.size, 3)
+            okg = ok.reshape(SCAN_Y.size, SCAN_X.size)
+            for r in range(SCAN_Y.size):  # faint mesh between neighbouring returns
+                for c in range(SCAN_X.size):
+                    if c + 1 < SCAN_X.size and okg[r, c] and okg[r, c + 1]:
+                        _line(scene, grid[r, c], grid[r, c + 1], MESH_RGBA, 0.0025 * s)
+                    if r + 1 < SCAN_Y.size and okg[r, c] and okg[r + 1, c]:
+                        _line(scene, grid[r, c], grid[r + 1, c], MESH_RGBA, 0.0025 * s)
+            sphere, cyl = mujoco.mjtGeom.mjGEOM_SPHERE, mujoco.mjtGeom.mjGEOM_CYLINDER
+            for p, valid in zip(pts, ok, strict=True):
+                if valid:
+                    if self.rays:
+                        _line(scene, head, p, RAY_RGBA, 0.0018 * s)
+                    _add(scene, sphere, [0.012 * s, 0, 0], p, SCAN_RGBA)
+                else:
+                    g = env.ground_z(p[0], p[1])
+                    _add(scene, cyl, [0.018 * s, 0.001, 0], [p[0], p[1], g + 0.006 * s], DROP_RGBA)
+            _add(scene, sphere, [0.016 * s, 0, 0], head, (0.55, 0.88, 1.0, 0.9))
+        # IMU axes
+        imu = m.site("imu").id
+        o, rot = d.site_xpos[imu], d.site_xmat[imu].reshape(3, 3)
+        for k, col in enumerate(((1, 0.3, 0.3, 0.8), (0.3, 1, 0.3, 0.8), (0.3, 0.5, 1, 0.8))):
+            _line(scene, o, o + rot[:, k] * 0.07 * s, col, 0.004 * s)
