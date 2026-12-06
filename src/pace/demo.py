@@ -804,7 +804,7 @@ def play_window(
 
     from pace.play import draw_route
     from pace.sim.balance import measure
-    from pace.sim.look import BalanceOverlay, LidarCloud, SensorOverlay
+    from pace.sim.look import BalanceOverlay, LidarNetwork, SensorOverlay
 
     if not glfw.init():
         raise RuntimeError("could not open a window (GLFW failed to start)")
@@ -851,7 +851,7 @@ def play_window(
                 "falls": 0,
                 "overlay": BalanceOverlay(float(p.env.scale)) if styled else None,
                 "sensors": SensorOverlay(float(p.env.scale)) if styled else None,
-                "cloud": LidarCloud(float(p.env.scale)) if styled else None,
+                "cloud": LidarNetwork(float(p.env.scale)) if styled else None,
             }
         )
         if not styled:

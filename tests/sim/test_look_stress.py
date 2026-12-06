@@ -127,3 +127,23 @@ def test_lidar_cloud_hits_the_ground_near_the_robot_only():
     scene = mujoco.MjvScene(env.model, maxgeom=600)
     cloud.draw(scene, env)
     assert scene.ngeom <= scene.maxgeom - 50  # leaves room for the other markers
+
+
+def test_sensor_view_keeps_ghost_scans_and_draws_a_network():
+    import mujoco
+
+    from pace.registry import ROBOTS
+    from pace.sim.look import LidarNetwork, SensorOverlay
+
+    env, _ = ROBOTS.get("go1")(0.0, visual=True, cinematic=True, height_scan=True)
+    env.reset(seed=0)
+    view, net = SensorOverlay(float(env.scale), ghosts=3), LidarNetwork(float(env.scale))
+    scene = mujoco.MjvScene(env.model, maxgeom=4000)
+    for _ in range(40):  # 8 scan refreshes
+        env.step(np.zeros(env.model.nu))
+        scene.ngeom = 0
+        view.draw(scene, env)
+    assert len(view.ghosts) == 4  # 3 ghosts + the current scan
+    before = scene.ngeom
+    net.draw(scene, env)
+    assert scene.ngeom > before + 100  # nodes and links

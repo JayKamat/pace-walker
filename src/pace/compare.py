@@ -100,7 +100,7 @@ class _Lane:
         from pace.demo import CARRIER_KG
         from pace.film import MAX_GEOM
         from pace.registry import ROBOTS, WALKERS
-        from pace.sim.look import BalanceOverlay, FollowCamera, LidarCloud, SensorOverlay
+        from pace.sim.look import BalanceOverlay, FollowCamera, LidarNetwork, SensorOverlay
         from pace.sim.stress import StressedEnv
 
         self.walker = walker
@@ -125,7 +125,7 @@ class _Lane:
         self.cam = FollowCamera(distance=1.5 * float(self.env.CAMERA_M) * 0.95, elevation=-16.0)
         self.overlay = BalanceOverlay(float(self.env.scale))
         self.sensors = SensorOverlay(float(self.env.scale))
-        self.cloud = LidarCloud(float(self.env.scale))
+        self.cloud = LidarNetwork(float(self.env.scale))
         self.fell_at: float | None = None
         self.k = 0
         self.last_push = (np.zeros(3), -(10**9))
