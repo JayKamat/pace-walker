@@ -5,6 +5,8 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 ## Unreleased
 
+- Sensor view: magenta lidar microdots near the robot (`pace.sim.look.LidarCloud`, an assumed
+  head lidar, ray-cast, ILLUSTRATIVE) replace the cyan scan mesh and rays.
 - `pace film`: a demo run rendered to mp4 with sky, shadows, a follow camera, balance markers
   (centre of mass, foot box, capture point, contact forces) and a HUD; `--push` shoves it.
   `pace demo --cinematic` shows the markers live (key B).

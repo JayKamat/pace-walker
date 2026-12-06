@@ -282,14 +282,15 @@ class SensorOverlay:
       returns (grey rings, read as level ground) and occluded chunks show up exactly as the
       walker received them. It refreshes at 10 Hz, as in training, so between updates it stays
       where it was taken.
-    - **Rays**: faint lines from an *assumed* lidar on the head (the model's ``head`` site) to
-      each return. The simulator samples ground height directly (no ray casting, no
-      occlusion), so the rays show the geometry, not a modelled beam.
+    - **Rays** (off by default; :class:`LidarCloud` microdots replace them): faint lines from
+      an *assumed* lidar on the head (the model's ``head`` site) to each return. The walker's
+      scan samples ground height directly (no ray casting, no occlusion), so the rays show
+      the geometry, not a modelled beam.
     - **IMU**: short x/y/z axes at the ``imu`` site, where the gyro and velocity sensors sit.
     """
 
-    def __init__(self, scale: float = 1.0, rays: bool = True):
-        self.s, self.rays = scale, rays
+    def __init__(self, scale: float = 1.0, rays: bool = False, mesh: bool = False):
+        self.s, self.rays, self.mesh = scale, rays, mesh
 
     def draw(self, scene, env) -> None:
         import mujoco
@@ -303,7 +304,7 @@ class SensorOverlay:
             head = d.site_xpos[m.site("head").id] + np.array([0.0, 0.0, 0.04 * s])
             grid = pts.reshape(SCAN_Y.size, SCAN_X.size, 3)
             okg = ok.reshape(SCAN_Y.size, SCAN_X.size)
-            for r in range(SCAN_Y.size):  # faint mesh between neighbouring returns
+            for r in range(SCAN_Y.size if self.mesh else 0):  # faint mesh between returns
                 for c in range(SCAN_X.size):
                     if c + 1 < SCAN_X.size and okg[r, c] and okg[r, c + 1]:
                         _line(scene, grid[r, c], grid[r, c + 1], MESH_RGBA, 0.0025 * s)
@@ -324,3 +325,77 @@ class SensorOverlay:
         o, rot = d.site_xpos[imu], d.site_xmat[imu].reshape(3, 3)
         for k, col in enumerate(((1, 0.3, 0.3, 0.8), (0.3, 1, 0.3, 0.8), (0.3, 0.5, 1, 0.8))):
             _line(scene, o, o + rot[:, k] * 0.07 * s, col, 0.004 * s)
+
+
+CLOUD_RGB = (1.0, 0.3, 0.85)  # magenta microdots
+
+
+class LidarCloud:
+    """Microdot point cloud of an *assumed* head-mounted spinning lidar, near the robot only.
+
+    ILLUSTRATIVE. Rays leave the model's ``head`` site at ``n_az`` azimuths all the way round
+    and ``n_el`` elevations from ``el_deg[0]`` to ``el_deg[1]`` below horizontal; each one is
+    cast with MuJoCo's ray test against the ground and the robot's own visible parts; only
+    ground returns are drawn, so legs leave real shadows (gaps) in the cloud. Each return gets
+    ``noise_m`` range noise and is kept only within ``radius_m`` (x robot scale) of the head.
+    It refreshes at ``hz`` like a spinning sensor.
+    The walker itself reads only the 35 height-scan points (:class:`SensorOverlay`); this
+    cloud shows what a real lidar at that mount would see around it, not a policy input.
+    """
+
+    def __init__(self, scale: float = 1.0, radius_m: float = 1.6, n_az: int = 144,
+                 n_el: int = 22, el_deg=(6.0, 65.0), hz: float = 10.0,
+                 noise_m: float = 0.015, seed: int = 0):  # fmt: skip
+        self.s = float(scale)
+        self.radius = radius_m * self.s
+        self.hz, self.noise = hz, noise_m
+        self.rng = np.random.default_rng(seed)
+        az = np.radians(np.arange(n_az) * 360.0 / n_az)
+        el = np.radians(np.linspace(el_deg[0], el_deg[1], n_el))
+        a, e = np.meshgrid(az, el)
+        self._dirs = np.column_stack(
+            [(np.cos(e) * np.cos(a)).ravel(), (np.cos(e) * np.sin(a)).ravel(), -np.sin(e).ravel()]
+        )
+        self.points = np.zeros((0, 3))
+        self.dist = np.zeros(0)
+        self._t = -np.inf
+
+    def reset(self) -> None:
+        self.points, self.dist, self._t = np.zeros((0, 3)), np.zeros(0), -np.inf
+
+    def scan(self, env) -> None:
+        """Cast the rays now (world frame; the sensor spins with the trunk's yaw)."""
+        import mujoco
+
+        m, d = env.model, env.data
+        head = d.site_xpos[m.site("head").id] + np.array([0.0, 0.0, 0.04 * self.s])
+        rot = d.xmat[env.trunk].reshape(3, 3)
+        yaw = np.arctan2(rot[1, 0], rot[0, 0])
+        c, s = np.cos(yaw), np.sin(yaw)
+        dirs = self._dirs @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
+        n = len(dirs)
+        geomid = np.zeros(n, np.int32)
+        dist = np.zeros(n)
+        group = np.array([1, 1, 1, 0, 0, 0], np.uint8)  # visible geoms, not collision proxies
+        mujoco.mj_multiRay(m, d, head, dirs.ravel().copy(), group, 1, env.trunk, geomid, dist,
+                           None, n, self.radius)  # fmt: skip
+        hit = (geomid >= 0) & (dist > 0) & (dist <= self.radius)
+        hit[hit] = m.geom_bodyid[geomid[hit]] == 0  # beams blocked by a leg leave a gap
+        r = dist[hit] + self.rng.normal(0.0, self.noise, int(hit.sum()))
+        self.points = head + dirs[hit] * r[:, None]
+        self.dist = r
+
+    def draw(self, scene, env) -> None:
+        import mujoco
+
+        t = float(env.data.time)
+        if t < self._t or t - self._t >= 1.0 / self.hz - 1e-9:
+            self.scan(env)
+            self._t = t
+        sphere = mujoco.mjtGeom.mjGEOM_SPHERE
+        fade = np.clip(1.0 - self.dist / self.radius, 0.0, 1.0)
+        size = [0.0045 * self.s, 0, 0]
+        for p, f in zip(self.points, fade, strict=True):
+            if scene.ngeom >= scene.maxgeom - 50:  # leave room for the other markers
+                break
+            _add(scene, sphere, size, p, (*CLOUD_RGB, 0.15 + 0.7 * f))

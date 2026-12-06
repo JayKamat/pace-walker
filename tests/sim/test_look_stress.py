@@ -102,3 +102,24 @@ def test_training_env_draws_a_stress_each_episode_and_pays_for_balance():
     assert "reward_capture_margin" in info
     env.reset()
     assert env.stress != first
+
+
+def test_lidar_cloud_hits_the_ground_near_the_robot_only():
+    import mujoco
+
+    from pace.registry import ROBOTS
+    from pace.sim.look import LidarCloud
+
+    env, _ = ROBOTS.get("go1")(0.0, visual=True, cinematic=True)
+    env.reset(seed=0)
+    for _ in range(10):
+        env.step(np.zeros(env.model.nu))
+    cloud = LidarCloud(scale=float(env.scale), radius_m=1.2, noise_m=0.0)
+    cloud.scan(env)
+    head = env.data.site_xpos[env.model.site("head").id]
+    assert len(cloud.points) > 500
+    assert np.all(np.linalg.norm(cloud.points - head, axis=1) <= 1.2 * env.scale + 0.05)
+    assert np.all(cloud.points[:, 2] < head[2])  # every beam points down
+    scene = mujoco.MjvScene(env.model, maxgeom=600)
+    cloud.draw(scene, env)
+    assert scene.ngeom <= scene.maxgeom - 50  # leaves room for the other markers
