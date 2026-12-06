@@ -116,8 +116,12 @@ def test_lidar_cloud_hits_the_ground_near_the_robot_only():
         env.step(np.zeros(env.model.nu))
     cloud = LidarCloud(scale=float(env.scale), radius_m=1.2, noise_m=0.0)
     cloud.scan(env)
-    head = env.data.site_xpos[env.model.site("head").id]
+    head = cloud.mount(env)
+    assert head[2] > env.data.xpos[env.trunk][2]  # on a mast above the trunk
     assert len(cloud.points) > 500
+    v = cloud.points[:, :2] - head[:2]
+    quarter = np.histogram(np.arctan2(v[:, 1], v[:, 0]), bins=4, range=(-np.pi, np.pi))[0]
+    assert quarter.min() > 0.15 * len(cloud.points)  # sees all the way round
     assert np.all(np.linalg.norm(cloud.points - head, axis=1) <= 1.2 * env.scale + 0.05)
     assert np.all(cloud.points[:, 2] < head[2])  # every beam points down
     scene = mujoco.MjvScene(env.model, maxgeom=600)

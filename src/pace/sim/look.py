@@ -198,9 +198,10 @@ class BalanceOverlay:
         rgba = margin_rgba(b.capture_margin_m)
         sphere, cyl = mujoco.mjtGeom.mjGEOM_SPHERE, mujoco.mjtGeom.mjGEOM_CYLINDER
         # centre of mass and its shadow on the ground
-        _add(scene, sphere, [0.045 * s, 0, 0], b.com, COM_RGBA)
-        _line(scene, b.com, [*b.com[:2], gz + lift], (1, 1, 1, 0.55), 0.006 * s)
-        _add(scene, cyl, [0.06 * s, 0.003, 0], [*b.com[:2], gz + lift], rgba)
+        # kept small and faint so they do not hide the robot (Jay, Dec 6)
+        _add(scene, sphere, [0.018 * s, 0, 0], b.com, (*COM_RGBA[:3], 0.6))
+        _line(scene, b.com, [*b.com[:2], gz + lift], (1, 1, 1, 0.18), 0.0018 * s)
+        _add(scene, cyl, [0.03 * s, 0.002, 0], [*b.com[:2], gz + lift], (*rgba[:3], 0.6))
         # foot box (all four feet) and the feet in contact
         box = b.feet[[0, 1, 3, 2]]
         for i in range(4):
@@ -219,8 +220,9 @@ class BalanceOverlay:
                 )
         # capture point and the arrow from the COM shadow to it
         cz = ground_z(*b.capture) + lift
-        _add(scene, sphere, [0.035 * s, 0, 0], [*b.capture, cz], CAPTURE_RGBA)
-        _line(scene, [*b.com[:2], gz + lift], [*b.capture, cz], CAPTURE_RGBA, 0.007 * s)
+        _add(scene, sphere, [0.016 * s, 0, 0], [*b.capture, cz], (*CAPTURE_RGBA[:3], 0.7))
+        _line(scene, [*b.com[:2], gz + lift], [*b.capture, cz], (*CAPTURE_RGBA[:3], 0.4),
+              0.0022 * s)  # fmt: skip
         # footprints: a dot where each foot lands
         new = b.contact & ~self._last_contact
         for k in np.flatnonzero(new):
@@ -267,7 +269,7 @@ class FollowCamera:
         return self.cam
 
 
-SCAN_RGBA = (1.0, 0.5, 0.92, 0.95)  # the 35 real inputs: brighter, bigger pink than the cloud
+SCAN_RGBA = (1.0, 0.86, 0.97, 1.0)  # the 35 real inputs: pale, bigger, on top of the cloud
 RAY_RGBA = (0.55, 0.88, 1.0, 0.09)
 MESH_RGBA = (0.55, 0.88, 1.0, 0.2)
 DROP_RGBA = (0.8, 0.82, 0.86, 0.35)
@@ -319,7 +321,7 @@ class SensorOverlay:
                 else:
                     g = env.ground_z(p[0], p[1])
                     _add(scene, cyl, [0.018 * s, 0.001, 0], [p[0], p[1], g + 0.006 * s], DROP_RGBA)
-            _add(scene, sphere, [0.016 * s, 0, 0], head, (1.0, 0.5, 0.92, 0.9))
+            _add(scene, sphere, [0.012 * s, 0, 0], head, (*SCAN_RGBA[:3], 0.8))
         # IMU axes
         imu = m.site("imu").id
         o, rot = d.site_xpos[imu], d.site_xmat[imu].reshape(3, 3)
@@ -327,27 +329,31 @@ class SensorOverlay:
             _line(scene, o, o + rot[:, k] * 0.07 * s, col, 0.004 * s)
 
 
-CLOUD_RGB = (1.0, 0.3, 0.85)  # magenta microdots
+CLOUD_RGB = (1.0, 0.08, 0.68)  # vivid magenta: the complement of the green ground
 
 
 class LidarCloud:
-    """Microdot point cloud of an *assumed* head-mounted spinning lidar, near the robot only.
+    """Microdot point cloud of an *assumed* mast-mounted 360 deg lidar, near the robot only.
 
-    ILLUSTRATIVE. Rays leave the model's ``head`` site at ``n_az`` azimuths all the way round
+    ILLUSTRATIVE. The sensor sits on a short mast above the trunk centre, clear of the payload
+    (``mast_m`` x robot scale above the highest point of trunk or payload), so it sees all the
+    way round; a head-mounted one would be blind behind the load. Rays leave it at ``n_az``
+    azimuths all the way round
     and ``n_el`` elevations from ``el_deg[0]`` to ``el_deg[1]`` below horizontal; each one is
     cast with MuJoCo's ray test against the ground and the robot's own visible parts; only
     ground returns are drawn, so legs leave real shadows (gaps) in the cloud. Each return gets
-    ``noise_m`` range noise and is kept only within ``radius_m`` (x robot scale) of the head.
+    ``noise_m`` range noise and is kept only within ``radius_m`` (x robot scale) of the sensor.
     It refreshes at ``hz`` like a spinning sensor.
     The walker itself reads only the 35 height-scan points (:class:`SensorOverlay`); this
     cloud shows what a real lidar at that mount would see around it, not a policy input.
     """
 
     def __init__(self, scale: float = 1.0, radius_m: float = 1.6, n_az: int = 144,
-                 n_el: int = 22, el_deg=(6.0, 65.0), hz: float = 10.0,
+                 n_el: int = 26, el_deg=(5.0, 75.0), hz: float = 10.0, mast_m: float = 0.08,
                  noise_m: float = 0.015, seed: int = 0):  # fmt: skip
         self.s = float(scale)
         self.radius = radius_m * self.s
+        self.mast = mast_m * self.s
         self.hz, self.noise = hz, noise_m
         self.rng = np.random.default_rng(seed)
         az = np.radians(np.arange(n_az) * 360.0 / n_az)
@@ -368,7 +374,7 @@ class LidarCloud:
         import mujoco
 
         m, d = env.model, env.data
-        head = d.site_xpos[m.site("head").id] + np.array([0.0, 0.0, 0.04 * self.s])
+        head = self.mount(env)
         rot = d.xmat[env.trunk].reshape(3, 3)
         yaw = np.arctan2(rot[1, 0], rot[0, 0])
         c, s = np.cos(yaw), np.sin(yaw)
@@ -385,6 +391,22 @@ class LidarCloud:
         self.points = head + dirs[hit] * r[:, None]
         self.dist = r
 
+    def mount(self, env) -> np.ndarray:
+        """Sensor position: above the trunk centre, ``mast`` over the top of trunk or payload."""
+        m, d = env.model, env.data
+        bodies = {env.trunk}
+        if getattr(env, "payload_id", None) is not None:
+            bodies.add(env.payload_id)
+        top = -np.inf
+        for g in range(m.ngeom):
+            if m.geom_bodyid[g] in bodies and m.geom_group[g] <= 2:
+                rz = d.geom_xmat[g].reshape(3, 3)[2]  # world z row of the geom's frame
+                c, h = m.geom_aabb[g, :3], m.geom_aabb[g, 3:]
+                top = max(top, float(d.geom_xpos[g, 2] + rz @ c + np.abs(rz) @ h))
+        p = d.xpos[env.trunk].copy()
+        p[2] = top + self.mast
+        return p
+
     def draw(self, scene, env) -> None:
         import mujoco
 
@@ -394,8 +416,8 @@ class LidarCloud:
             self._t = t
         sphere = mujoco.mjtGeom.mjGEOM_SPHERE
         fade = np.clip(1.0 - self.dist / self.radius, 0.0, 1.0)
-        size = [0.0045 * self.s, 0, 0]
+        size = [0.005 * self.s, 0, 0]
         for p, f in zip(self.points, fade, strict=True):
             if scene.ngeom >= scene.maxgeom - 50:  # leave room for the other markers
                 break
-            _add(scene, sphere, size, p, (*CLOUD_RGB, 0.15 + 0.7 * f))
+            _add(scene, sphere, size, p, (*CLOUD_RGB, 0.35 + 0.6 * f))
