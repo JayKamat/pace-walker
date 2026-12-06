@@ -267,7 +267,7 @@ class FollowCamera:
         return self.cam
 
 
-SCAN_RGBA = (0.45, 0.85, 1.0, 0.55)
+SCAN_RGBA = (1.0, 0.5, 0.92, 0.95)  # the 35 real inputs: brighter, bigger pink than the cloud
 RAY_RGBA = (0.55, 0.88, 1.0, 0.09)
 MESH_RGBA = (0.55, 0.88, 1.0, 0.2)
 DROP_RGBA = (0.8, 0.82, 0.86, 0.35)
@@ -315,11 +315,11 @@ class SensorOverlay:
                 if valid:
                     if self.rays:
                         _line(scene, head, p, RAY_RGBA, 0.0018 * s)
-                    _add(scene, sphere, [0.012 * s, 0, 0], p, SCAN_RGBA)
+                    _add(scene, sphere, [0.009 * s, 0, 0], p, SCAN_RGBA)
                 else:
                     g = env.ground_z(p[0], p[1])
                     _add(scene, cyl, [0.018 * s, 0.001, 0], [p[0], p[1], g + 0.006 * s], DROP_RGBA)
-            _add(scene, sphere, [0.016 * s, 0, 0], head, (0.55, 0.88, 1.0, 0.9))
+            _add(scene, sphere, [0.016 * s, 0, 0], head, (1.0, 0.5, 0.92, 0.9))
         # IMU axes
         imu = m.site("imu").id
         o, rot = d.site_xpos[imu], d.site_xmat[imu].reshape(3, 3)

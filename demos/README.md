@@ -42,12 +42,12 @@ joint power, tilt, capture margin, hottest motor, a top-down balance radar and a
 chart): `data/interim/films/carrier.mp4`. `--push 1.2` shoves the robot sideways every 3 s;
 `--orbit 4` circles the camera. Simulation only.
 
-**Sensors (key L, on in films).** Faint cyan dots are the walker's 35-point height scan, drawn
-where each return landed at the height the walker *read* (noise, bias and dropped returns
+**Sensors (key L, on in films).** Brighter, larger pink dots are the walker's 35-point height
+scan, drawn where each return landed at the height the walker *read* (noise, bias and dropped returns
 included; dropped ones are grey rings); it refreshes at 10 Hz like in training. Magenta
 microdots around the robot (about 1.6 m x robot scale) are what an *assumed* spinning lidar on
 the head would return: 144 azimuths x 22 beams 6-65 deg below level, cast against the ground
 with 1.5 cm range noise at 10 Hz, with gaps where a leg blocks a beam (ILLUSTRATIVE; the walker
-reads only the 35 cyan points). Small x/y/z axes mark the IMU. In films, a panel shows this
+reads only the 35 brighter points). Small x/y/z axes mark the IMU. In films, a panel shows this
 step's network inputs (scan grid, IMU tilt and turn rate, command) and its 12 joint-target
 outputs.
