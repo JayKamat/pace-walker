@@ -804,7 +804,7 @@ def play_window(
 
     from pace.play import draw_route
     from pace.sim.balance import measure
-    from pace.sim.look import BalanceOverlay, LidarNetwork, SensorOverlay
+    from pace.sim.look import BalanceOverlay, SensorOverlay
 
     if not glfw.init():
         raise RuntimeError("could not open a window (GLFW failed to start)")
@@ -851,7 +851,6 @@ def play_window(
                 "falls": 0,
                 "overlay": BalanceOverlay(float(p.env.scale)) if styled else None,
                 "sensors": SensorOverlay(float(p.env.scale)) if styled else None,
-                "cloud": LidarNetwork(float(p.env.scale)) if styled else None,
             }
         )
         if not styled:
@@ -989,7 +988,6 @@ def play_window(
                     v["overlay"].draw(v["scene"], measure(p.env), p.ground_z)
                 if ui["sensors"] and v["sensors"] is not None:
                     v["sensors"].draw(v["scene"], p.env)
-                    v["cloud"].draw(v["scene"], p.env)
                 mujoco.mjr_render(rect, v["scene"], v["ctx"])
                 lines = [status_line(p), p.run.note]
                 if p.extra():

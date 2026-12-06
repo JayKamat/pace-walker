@@ -42,13 +42,14 @@ joint power, tilt, capture margin, hottest motor, a top-down balance radar and a
 chart): `data/interim/films/carrier.mp4`. `--push 1.2` shoves the robot sideways every 3 s;
 `--orbit 4` circles the camera. Simulation only.
 
-**Sensors (key L, on in films).** White nodes joined by white links are the walker's 35-point
-height scan, drawn where each return landed at the height the walker *read* (noise, bias and
-dropped returns included; dropped ones are grey rings); it refreshes at 10 Hz like in training.
-Fading white ghost nodes are the last 8 scans (0.8 s): the network reads only the current one,
-and earlier ones reach it only through its own last action. Around them, a faint translucent
-network shows what an *assumed* 360 deg lidar on a short mast above the load would return
-(40 directions x 9 beams 8-60 deg below level, 10 Hz, ray-cast against the ground, open where a
-leg or the load blocks a beam; ILLUSTRATIVE, not a walker input). Small x/y/z axes mark the IMU. In films, a panel shows this
+**Sensors (key L, on in films).** One height network is wrapped on the ground around the
+robot. Its white nodes and links are the walker's 35-point height scan: a fixed 7 x 5 grid
+that turns with the robot (0.2 m x 0.15 m spacing x robot scale, heights from a height map as a
+lidar-built map would give them), drawn at the height the walker *read*, so noise, bias and
+dropped returns (grey rings) show as it received them; it refreshes at 10 Hz like in training.
+The faint nodes and links continue the same grid around the robot at the true ground height
+(ILLUSTRATIVE context, not an input). Fading white ghost nodes are the last 8 scans (0.8 s):
+the network reads only the current one, and earlier ones reach it only through its own last
+action. Small x/y/z axes mark the IMU. In films, a panel shows this
 step's network inputs (scan grid, IMU tilt and turn rate, command) and its 12 joint-target
 outputs.

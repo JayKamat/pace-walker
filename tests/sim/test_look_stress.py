@@ -104,46 +104,27 @@ def test_training_env_draws_a_stress_each_episode_and_pays_for_balance():
     assert env.stress != first
 
 
-def test_lidar_cloud_hits_the_ground_near_the_robot_only():
+def test_sensor_view_is_one_lattice_with_the_inputs_inside_and_ghosts_behind():
     import mujoco
 
     from pace.registry import ROBOTS
-    from pace.sim.look import LidarCloud
-
-    env, _ = ROBOTS.get("go1")(0.0, visual=True, cinematic=True)
-    env.reset(seed=0)
-    for _ in range(10):
-        env.step(np.zeros(env.model.nu))
-    cloud = LidarCloud(scale=float(env.scale), radius_m=1.2, noise_m=0.0)
-    cloud.scan(env)
-    head = cloud.mount(env)
-    assert head[2] > env.data.xpos[env.trunk][2]  # on a mast above the trunk
-    assert len(cloud.points) > 500
-    v = cloud.points[:, :2] - head[:2]
-    quarter = np.histogram(np.arctan2(v[:, 1], v[:, 0]), bins=4, range=(-np.pi, np.pi))[0]
-    assert quarter.min() > 0.15 * len(cloud.points)  # sees all the way round
-    assert np.all(np.linalg.norm(cloud.points - head, axis=1) <= 1.2 * env.scale + 0.05)
-    assert np.all(cloud.points[:, 2] < head[2])  # every beam points down
-    scene = mujoco.MjvScene(env.model, maxgeom=600)
-    cloud.draw(scene, env)
-    assert scene.ngeom <= scene.maxgeom - 50  # leaves room for the other markers
-
-
-def test_sensor_view_keeps_ghost_scans_and_draws_a_network():
-    import mujoco
-
-    from pace.registry import ROBOTS
-    from pace.sim.look import LidarNetwork, SensorOverlay
+    from pace.sim.go1 import SCAN_X, SCAN_Y
+    from pace.sim.look import SensorOverlay
 
     env, _ = ROBOTS.get("go1")(0.0, visual=True, cinematic=True, height_scan=True)
     env.reset(seed=0)
-    view, net = SensorOverlay(float(env.scale), ghosts=3), LidarNetwork(float(env.scale))
-    scene = mujoco.MjvScene(env.model, maxgeom=4000)
+    view = SensorOverlay(float(env.scale), ghosts=3)
+    scene = mujoco.MjvScene(env.model, maxgeom=6000)
     for _ in range(40):  # 8 scan refreshes
         env.step(np.zeros(env.model.nu))
         scene.ngeom = 0
         view.draw(scene, env)
     assert len(view.ghosts) == 4  # 3 ghosts + the current scan
-    before = scene.ngeom
-    net.draw(scene, env)
-    assert scene.ngeom > before + 100  # nodes and links
+    # the inputs sit exactly on the lattice, and the lattice keeps the scan spacing around them
+    r, c = view.iy0, view.ix0
+    inner = view.lattice[r : r + SCAN_Y.size, c : c + SCAN_X.size]
+    np.testing.assert_allclose(inner.reshape(-1, 3), env.scan_world)
+    step = np.linalg.norm(view.lattice[0, 1, :2] - view.lattice[0, 0, :2])
+    assert step == pytest.approx((SCAN_X[1] - SCAN_X[0]) * env.scale, rel=1e-6)
+    assert view.lattice.shape[0] * view.lattice.shape[1] > 4 * SCAN_X.size * SCAN_Y.size
+    assert scene.ngeom > 300  # nodes and links

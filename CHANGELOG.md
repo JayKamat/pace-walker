@@ -5,9 +5,10 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 ## Unreleased
 
-- Sensor view: the walker's 35 scan inputs as white nodes and links with fading ghost nodes of
-  the last 8 scans, inside a faint translucent network from an assumed mast-mounted 360 deg
-  lidar (`pace.sim.look.LidarNetwork`, ray-cast, ILLUSTRATIVE); replaces the cyan mesh and rays.
+- Sensor view: one height network wrapped on the ground around the robot. The walker's 35
+  scan inputs are its white nodes and links (at the heights it read), the same grid continues
+  faintly around it at the true ground height, and the last 8 scans fade as ghost nodes;
+  replaces the cyan mesh and rays.
 - `pace film`: a demo run rendered to mp4 with sky, shadows, a follow camera, balance markers
   (centre of mass, foot box, capture point, contact forces) and a HUD; `--push` shoves it.
   `pace demo --cinematic` shows the markers live (key B).

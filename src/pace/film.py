@@ -23,7 +23,7 @@ from pace.paths import INTERIM
 
 FILMS = INTERIM / "films"
 FPS = 30
-MAX_GEOM = 12000  # robot + markers + the lidar network (pace.sim.look.LidarNetwork)
+MAX_GEOM = 12000  # robot + markers + the height network (pace.sim.look.SensorOverlay)
 STRIP_S = 10.0
 FONT_PX = 22
 PUSH_EVERY_S, PUSH_S = 3.0, 0.1
@@ -40,7 +40,7 @@ class Shot:
     forces: bool = True
     overlay: bool = True
     hud: bool = True
-    sensors: bool = True  # height scan + IMU (SensorOverlay) and lidar network (LidarNetwork)
+    sensors: bool = True  # height network + IMU (pace.sim.look.SensorOverlay)
     push_mps: float = 0.0  # shove the robot sideways every PUSH_EVERY_S by this velocity change
 
 
@@ -365,7 +365,6 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
     from pace.sim.look import (
         BalanceOverlay,
         FollowCamera,
-        LidarNetwork,
         SensorOverlay,
         margin_rgba,
     )
@@ -381,7 +380,6 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
     cam = FollowCamera(distance=panel.camera_m * 0.85, elevation=-14.0)
     overlay = BalanceOverlay(scale=float(env.scale))
     sensors = SensorOverlay(scale=float(env.scale))
-    cloud = LidarNetwork(scale=float(env.scale))
     hud = Hud(title, status, shot.width, shot.height)
     route = _route_points(panel)
     steps_per_frame = max(1, round(shot.speed / FPS / panel.dt))
@@ -433,7 +431,6 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                 overlay.draw(renderer.scene, b, panel.ground_z)
             if shot.sensors:
                 sensors.draw(renderer.scene, env)
-                cloud.draw(renderer.scene, env)
             if shot.push_mps > 0 and panel.k - last_push[1] < int(0.6 / panel.dt):
                 _push_arrow(renderer.scene, d.xpos[env.trunk], last_push[0], env.scale)
             img = Image.fromarray(renderer.render())
