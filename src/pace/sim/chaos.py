@@ -5,8 +5,11 @@ Concept: a planned route is only right for the world as it was mapped. On a real
 turn up: a boulder that rolled down overnight, a crate someone left, a rock rolling across, a
 person walking past, a cart. ``ChaosField`` spawns such events along the route as the robot
 walks it (static ones pop up a few meters ahead; moving ones are timed to cross the route
-about when the robot gets there). They are kinematic bodies: they do not react to the robot,
-the worst case for a bystander that is not looking. A robot that touches one is pushed by it.
+about when the robot gets there; people weave a little and change pace). They are kinematic
+bodies: they do not react to the robot, the worst case for a bystander that is not looking. A
+robot that touches one is pushed by it. Each has a simple collision shape (sphere, box or
+capsule) that the physics and the lidar use, and a separate natural look that is only drawn:
+lumpy rocks, a slatted crate, a person in a hi-vis vest whose arms and legs swing, a hand cart.
 
 The robot sees them with ``ObstacleLidar``, a HYPOTHETICAL 360-degree eight-layer lidar on its
 back that returns only obstacle points (as if the ground were already filtered out), with
@@ -117,11 +120,8 @@ def add_obstacle_bodies(spec, scale: float = 1.0) -> None:
             body.add_geom(name=f"chaos_{kind.name}_{i}", group=OBSTACLE_GROUP,
                           contype=OBSTACLE_BIT, conaffinity=0, rgba=[0, 0, 0, 0.01],
                           **common)  # fmt: skip
-            body.add_geom(group=1, contype=0, conaffinity=0, rgba=list(kind.rgba), **common)
-            if kind.name == "walker":  # a head, so it reads as a person
-                body.add_geom(type=g.mjGEOM_SPHERE, size=[0.13, 0, 0], pos=[0, 0, 0.95],
-                              group=1, contype=0, conaffinity=0, mass=0,
-                              rgba=[0.95, 0.80, 0.65, 1])  # fmt: skip
+            _add_look(spec, body, kind, size, f"chaos_{kind.name}_{i}",
+                      np.random.default_rng(100 * len(kind.name) + i))  # fmt: skip
     trunk = spec.body("trunk")
     trunk.add_geom(name="chaos_bumper", type=g.mjGEOM_BOX, group=OBSTACLE_GROUP,
                    size=[0.19 * scale, 0.105 * scale, 0.08 * scale], pos=[0, 0, -0.02 * scale],
@@ -129,6 +129,97 @@ def add_obstacle_bodies(spec, scale: float = 1.0) -> None:
     for geom in spec.geoms:
         if geom.name in ("FR", "FL", "RR", "RL"):
             geom.conaffinity = int(geom.conaffinity) | OBSTACLE_BIT
+
+
+# --- looks: only what is drawn (group 1, no contacts, no mass); the physics and the lidar use
+# the simple collision shapes above, so changing a look never changes a result
+LIMBS = ("leg_l", "leg_r", "arm_l", "arm_r")  # a person's limbs: own mocap bodies, they swing
+ROCK_TONES = ((0.50, 0.47, 0.42), (0.40, 0.37, 0.33), (0.60, 0.56, 0.49), (0.46, 0.40, 0.33))
+
+
+def _quat_mul(out, a, b) -> None:
+    import mujoco
+
+    mujoco.mju_mulQuat(out, a, b)
+
+
+def _quat(rng) -> list[float]:
+    q = rng.normal(size=4)
+    return list(q / np.linalg.norm(q))
+
+
+def _vis(body, gtype, size, rgba, pos=(0, 0, 0), quat=(1, 0, 0, 0)) -> None:
+    body.add_geom(type=gtype, size=list(size) + [0] * (3 - len(size)), pos=list(pos),
+                  quat=list(quat), rgba=list(rgba), group=1, contype=0, conaffinity=0,
+                  mass=0)  # fmt: skip
+
+
+def _add_look(spec, body, kind: Kind, size, name: str, rng) -> None:
+    """A natural look for one obstacle slot: lumpy rock (overlapping ellipsoids of mixed
+    tones), a slatted wooden crate, a person in a hi-vis vest and hard hat whose arms and legs
+    swing (``ChaosField`` moves them), or a hand cart with a bin, wheels and a handle."""
+    import mujoco
+
+    g = mujoco.mjtGeom
+    if kind.name in ("boulder", "rock"):
+        r = float(size)
+        _vis(body, g.mjGEOM_ELLIPSOID, (r, 0.88 * r, 0.78 * r), (*ROCK_TONES[0], 1),
+             quat=_quat(rng))  # fmt: skip
+        for k in range(7):
+            off = rng.normal(size=3) * 0.38 * r
+            axes = r * rng.uniform(0.35, 0.7, 3)
+            tone = ROCK_TONES[1 + k % 3]
+            shade = rng.uniform(0.9, 1.08)
+            _vis(body, g.mjGEOM_ELLIPSOID, axes, (*(min(1, c * shade) for c in tone), 1),
+                 pos=off, quat=_quat(rng))  # fmt: skip
+    elif kind.name == "crate":
+        hx, hy, hz = size
+        dark, light = (0.45, 0.32, 0.18, 1), (0.66, 0.50, 0.30, 1)
+        _vis(body, g.mjGEOM_BOX, (0.97 * hx, 0.97 * hy, 0.97 * hz), dark)
+        for z in np.linspace(-0.66, 0.66, 3) * hz:  # slats on all four sides
+            for sx in (-1, 1):
+                _vis(body, g.mjGEOM_BOX, (0.012, 0.93 * hy, 0.12 * hz), light,
+                     pos=(sx * hx, 0, z))  # fmt: skip
+            for sy in (-1, 1):
+                _vis(body, g.mjGEOM_BOX, (0.93 * hx, 0.012, 0.12 * hz), light,
+                     pos=(0, sy * hy, z))  # fmt: skip
+        for sx in (-1, 1):  # corner posts
+            for sy in (-1, 1):
+                _vis(body, g.mjGEOM_BOX, (0.035, 0.035, hz), dark,
+                     pos=(sx * (hx - 0.02), sy * (hy - 0.02), 0))  # fmt: skip
+    elif kind.name == "walker":
+        # the body frame is the collision capsule's centre, 0.82 m above the ground
+        vest, shirt, skin = (0.98, 0.55, 0.10, 1), (0.30, 0.34, 0.40, 1), (0.85, 0.66, 0.52, 1)
+        _vis(body, g.mjGEOM_CAPSULE, (0.15, 0.22), vest, pos=(0, 0, 0.33))
+        _vis(body, g.mjGEOM_CAPSULE, (0.13, 0.08), (0.20, 0.22, 0.28, 1), pos=(0, 0, 0.06))
+        _vis(body, g.mjGEOM_SPHERE, (0.11,), skin, pos=(0, 0, 0.80))
+        _vis(body, g.mjGEOM_ELLIPSOID, (0.13, 0.13, 0.07), (0.98, 0.85, 0.10, 1),
+             pos=(0, 0, 0.87))  # hard hat  # fmt: skip
+        for limb in LIMBS:
+            arm = limb.startswith("arm")
+            b = spec.worldbody.add_body(name=f"{name}_{limb}", mocap=True, pos=PARK)
+            length = 0.30 if arm else 0.40  # capsule half length
+            _vis(b, g.mjGEOM_CAPSULE, (0.05 if arm else 0.075, length),
+                 shirt if arm else (0.20, 0.22, 0.28, 1), pos=(0, 0, -length))  # fmt: skip
+            if not arm:  # a boot
+                _vis(b, g.mjGEOM_BOX, (0.11, 0.055, 0.04), (0.15, 0.12, 0.10, 1),
+                     pos=(0.04, 0, -2 * length))  # fmt: skip
+    elif kind.name == "cart":
+        hx, hy, hz = size
+        bin_rgba, metal = (0.16, 0.42, 0.30, 1), (0.25, 0.25, 0.27, 1)
+        _vis(body, g.mjGEOM_BOX, (hx, hy, 0.5 * hz), bin_rgba, pos=(0, 0, 0.25 * hz))
+        _vis(body, g.mjGEOM_BOX, (0.95 * hx, 0.95 * hy, 0.02), (0.35, 0.28, 0.20, 1),
+             pos=(0, 0, 0.76 * hz))  # a load inside  # fmt: skip
+        wheel = [np.cos(np.pi / 4), np.sin(np.pi / 4), 0, 0]  # axle along y
+        for sx in (-0.7, 0.7):
+            for sy in (-1.03, 1.03):
+                _vis(body, g.mjGEOM_CYLINDER, (0.32 * hz, 0.04), (0.08, 0.08, 0.08, 1),
+                     pos=(sx * hx, sy * hy, -0.68 * hz), quat=wheel)  # fmt: skip
+        for sy in (-0.8, 0.8):  # handle
+            _vis(body, g.mjGEOM_CAPSULE, (0.025, 0.28), metal, pos=(-hx - 0.18, sy * hy, 0.9 * hz),
+                 quat=[np.cos(0.5), 0, np.sin(-0.5), 0])  # fmt: skip
+        _vis(body, g.mjGEOM_CAPSULE, (0.025, 0.8 * hy), metal, pos=(-hx - 0.4, 0, 1.25 * hz),
+             quat=wheel)  # fmt: skip
 
 
 @dataclass
@@ -145,6 +236,7 @@ class Event:
     slot: int = -1
     pos: np.ndarray = field(default_factory=lambda: PARK.copy())
     vel: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    base_vel: np.ndarray = field(default_factory=lambda: np.zeros(2))  # before a person's weave
     born_s: float = -1.0
     travelled_m: float = 0.0
     hit: bool = False
@@ -186,6 +278,21 @@ def draw_events(rng, route_len_m: float, per_10m: float, start_m: float = 8.0,
         )
 
 
+def showcase_events(start_m: float = 8.0, gap_m: float = 7.0) -> list[Event]:
+    """One of each kind, ``gap_m`` apart: for films that show every obstacle type."""
+    plan = [
+        ("boulder", 1.0, 0.0, 0.3, False),
+        ("rock", -1.0, 1.1, 0.1, False),
+        ("walker", 1.0, 1.2, -0.1, False),
+        ("crate", -1.0, 0.0, -0.3, False),
+        ("cart", 1.0, 1.1, 0.0, True),
+        ("walker", -1.0, 1.0, 0.2, False),
+        ("cart", -1.0, 1.3, 0.1, False),
+    ]
+    return [Event(i, k, start_m + i * gap_m, side, v, jit, head_on)
+            for i, (k, side, v, jit, head_on) in enumerate(plan)]  # fmt: skip
+
+
 class ChaosField:
     """Spawns, moves and retires the chaos events of one trip, and records hits.
 
@@ -207,6 +314,10 @@ class ChaosField:
                 pool.append((int(b.mocapid[0]), model.geom(f"chaos_{kind.name}_{i}").id, size))
             self.slots[kind.name] = pool
         self.free = {k: list(range(len(v))) for k, v in self.slots.items()}
+        self.limbs = {  # walker slot -> mocap ids of its arms and legs
+            i: [int(model.body(f"chaos_walker_{i}_{limb}").mocapid[0]) for limb in LIMBS]
+            for i in range(len(KIND["walker"].sizes))
+        }
         self.geom_event: dict[int, Event] = {}
         self.bumper = model.geom("chaos_bumper").id
         feet = [model.geom(f).id for f in ("FR", "FL", "RR", "RL")]
@@ -216,6 +327,8 @@ class ChaosField:
         self._pending = sorted(events, key=lambda e: e.s_m)
         for mid, _, _ in (s for pool in self.slots.values() for s in pool):
             data.mocap_pos[mid] = PARK
+        for mids in self.limbs.values():
+            data.mocap_pos[mids] = PARK
 
     def point(self, s_m: float) -> tuple[np.ndarray, np.ndarray]:
         """Route point at distance ``s_m`` and the unit tangent there."""
@@ -242,6 +355,28 @@ class ChaosField:
                 self.d.mocap_quat[mid] = [math.cos(ang / 2), *(math.sin(ang / 2) * ax)]
             else:
                 self.d.mocap_quat[mid] = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
+            if kind.name == "walker":
+                self._pose_person(e, yaw, np.array([e.pos[0], e.pos[1], z]))
+
+    def _pose_person(self, e: Event, yaw: float, centre: np.ndarray) -> None:
+        """Swing a person's arms and legs with their stride (1.4 m per step cycle) and bob the
+        body; legs hang from the hips, arms from the shoulders."""
+        mid = self.slots["walker"][e.slot][0]
+        phase = 2 * math.pi * e.travelled_m / 1.4
+        bob = 0.03 * abs(math.cos(phase))
+        self.d.mocap_pos[mid, 2] += bob
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        side = np.array([-s_, c, 0.0])
+        qyaw = np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
+        swings = (0.45, -0.45, -0.35, 0.35)  # left leg, right leg, left arm, right arm
+        anchors = ((0.09, 0.02), (-0.09, 0.02), (0.21, 0.52), (-0.21, 0.52))  # (side, up)
+        for limb_mid, amp, (off, up) in zip(self.limbs[e.slot], swings, anchors, strict=True):
+            a = amp * math.sin(phase)
+            qp = np.array([math.cos(a / 2), 0.0, math.sin(a / 2), 0.0])  # pitch about its y
+            q = np.zeros(4)
+            _quat_mul(q, qyaw, qp)
+            self.d.mocap_quat[limb_mid] = q
+            self.d.mocap_pos[limb_mid] = centre + side * off + np.array([0, 0, up + bob])
 
     def _spawn(self, e: Event, t: float) -> None:
         if not self.free[e.kind]:
@@ -264,6 +399,7 @@ class ChaosField:
             e.pos = p - heading * e.speed * MOVING_LEAD_S
             e.vel = heading * e.speed
         e.born_s = t
+        e.base_vel = e.vel.copy()
         mid, gid, _ = self.slots[e.kind][e.slot]
         self.geom_event[gid] = e
         self.d.mocap_quat[mid] = [1.0, 0.0, 0.0, 0.0]
@@ -272,6 +408,8 @@ class ChaosField:
     def _retire(self, e: Event) -> None:
         mid, gid, _ = self.slots[e.kind][e.slot]
         self.d.mocap_pos[mid] = PARK
+        if e.kind == "walker":
+            self.d.mocap_pos[self.limbs[e.slot]] = PARK
         self.geom_event.pop(gid, None)
         self.free[e.kind].append(e.slot)
         e.done = True
@@ -288,6 +426,12 @@ class ChaosField:
         for e in self.active:
             kind = KIND[e.kind]
             if kind.moving:
+                if e.kind == "walker":  # people weave a little and change pace
+                    w = 2 * math.pi * e.travelled_m / 6.0 + e.id
+                    a = 0.22 * math.sin(w)
+                    ca, sa = math.cos(a), math.sin(a)
+                    b = e.base_vel * (1.0 + 0.1 * math.sin(0.7 * w))
+                    e.vel = np.array([ca * b[0] - sa * b[1], sa * b[0] + ca * b[1]])
                 e.pos = e.pos + e.vel * self.dt
                 e.travelled_m += e.speed * self.dt
                 self._place(e)

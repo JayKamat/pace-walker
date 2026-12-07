@@ -41,6 +41,7 @@ class ChaosSetup:
     payload_kg: float = 110.0
     seed: int = 800
     trip_m: float = TRIP_M
+    showcase: bool = False  # one of each obstacle kind in turn, for films (ignores per_10m)
 
 
 class ChaosPanel(WalkerPanel):
@@ -54,6 +55,7 @@ class ChaosPanel(WalkerPanel):
             Tracker,
             draw_events,
             payload_factor,
+            showcase_events,
         )
 
         if setup.mode not in MODES:
@@ -68,7 +70,10 @@ class ChaosPanel(WalkerPanel):
         self.follower = RouteFollower(self.xy)
         rng = np.random.default_rng(setup.seed + 7)
         self.rng = rng
-        self.events = draw_events(rng, self.follower.length_m, setup.per_10m)
+        self.events = (
+            showcase_events() if setup.showcase else draw_events(rng, self.follower.length_m,
+                                                                 setup.per_10m)
+        )  # fmt: skip
         self.robot_r = ROBOT_RADIUS_M * float(self.env.scale)
         self.factor = payload_factor(float(self.env.robot_kg), setup.payload_kg)
         self.avoider = Avoider(

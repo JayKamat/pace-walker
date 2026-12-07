@@ -89,3 +89,11 @@ def test_ground_price_steers_detours_off_steep_ground():
     left = Avoider(0.45, ground_price=steep_left).command((0, 0), 0.0, (4.0, 0.0), [rock], go)
     right = Avoider(0.45, ground_price=steep_right).command((0, 0), 0.0, (4.0, 0.0), [rock], go)
     assert left[2] < 0 < right[2]  # turns away from the steep side
+
+
+def test_showcase_has_every_kind_in_route_order():
+    from pace.sim.chaos import KINDS, showcase_events
+
+    ev = showcase_events()
+    assert {e.kind for e in ev} == {k.name for k in KINDS}
+    assert [e.s_m for e in ev] == sorted(e.s_m for e in ev)

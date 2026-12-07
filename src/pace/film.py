@@ -44,6 +44,7 @@ class Shot:
     push_mps: float = 0.0  # shove the robot sideways every PUSH_EVERY_S by this velocity change
     elevation_deg: float = -14.0  # camera pitch (more negative: more from above)
     distance_x: float = 0.85  # camera distance, x the panel's camera distance
+    io_panel: bool = True  # the walker inputs -> outputs panel (top right)
 
 
 def _font(px: int):
@@ -463,7 +464,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                 heat = None
                 if getattr(env, "motor_rated_nm", None):
                     heat = (float(np.sqrt(env.heat.max())), float(env.motor_rated_nm))
-                hud.draw(img, rows, b, yaw, t_s, heat, env)
+                hud.draw(img, rows, b, yaw, t_s, heat, env if shot.io_panel else None)
             writer.append_data(np.asarray(img))
             if f % (FPS * 5) == 0:
                 echo(f"  frame {f}/{n_frames}  sim {t_s:.1f} s  falls {panel.falls}")

@@ -20,9 +20,10 @@ def test_chaos_slots_leave_the_robot_unchanged():
 
     plain, _ = ROBOTS.get("go1")(0.0, visual=False)
     env = _env()
-    from pace.sim.chaos import KINDS
+    from pace.sim.chaos import KIND, KINDS, LIMBS
 
-    assert env.model.nmocap == sum(len(k.sizes) for k in KINDS)
+    slots = sum(len(k.sizes) for k in KINDS)
+    assert env.model.nmocap == slots + len(LIMBS) * len(KIND["walker"].sizes)
     assert np.isclose(plain.model.body_mass.sum(), env.model.body_mass.sum())
 
 
