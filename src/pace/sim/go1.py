@@ -192,12 +192,14 @@ GYRO_HZ, GYRO_DAMPING, GYRO_MAX_NM = 8.0, 1.0, 300.0
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
                 start: str = "west", payload_body: bool = False, visual: bool = True,
                 scale: float = 1.0, payload_layout: str = "top",
-                cinematic: bool = False, chaos: bool = False):  # fmt: skip
+                cinematic: bool = False, chaos: bool = False,
+                floor_picture: np.ndarray | None = None):  # fmt: skip
     """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
     starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
     always adds the box so its mass can be changed per episode). ``cinematic`` changes only the
     look (sky, sun, shadows; ``pace.sim.look.style_spec``), never the physics. ``chaos`` adds the
-    obstacle slots of ``pace.sim.chaos`` (parked out of the way until a chaos run uses them)."""
+    obstacle slots of ``pace.sim.chaos`` (parked out of the way until a chaos run uses them).
+    ``floor_picture`` (RGB, row 0 = south) paints the terrain instead, e.g. ground types."""
     import mujoco
 
     pg, men = fetch_go1_assets()
@@ -231,7 +233,9 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
             from pace.sim.heightfield import terrain_image
 
             png = Path(tempfile.mkdtemp(prefix="pace_tex_")) / "terrain.png"
-            if cinematic:
+            if floor_picture is not None:
+                picture = floor_picture
+            elif cinematic:
                 from pace.sim.look import natural_image
 
                 picture = natural_image(terrain)
@@ -329,7 +333,8 @@ class Go1Env(gym.Env):
 
     def _build(self, payload_frac, terrain, start, payload_body):
         return build_model(payload_frac, terrain, start, payload_body, self.visual, self.scale,
-                           self.payload_layout, self.cinematic, self.chaos)  # fmt: skip
+                           self.payload_layout, self.cinematic, self.chaos,
+                           self.floor_picture)  # fmt: skip
 
     def _setup_sensors(self, m) -> None:
         self.imu = m.site("imu").id
@@ -350,9 +355,11 @@ class Go1Env(gym.Env):
                  thermal_tau_s: float = 30.0, payload_layout: str = "top",
                  fall_upright: float = 0.0, height_scan: bool = False,
                  scan_noise: bool | None = None, cinematic: bool = False,
-                 chaos: bool = False):  # fmt: skip
+                 chaos: bool = False, floor_picture: np.ndarray | None = None):  # fmt: skip
         import mujoco
 
+        self.floor_picture = floor_picture  # paints the terrain (look only, pace.sim.ground)
+        self.substep_hook = None  # called before every physics step (pace.sim.ground)
         self.chaos = bool(chaos)  # obstacle slots for chaos runs (pace.sim.chaos)
         self.cinematic = bool(cinematic)  # presentation look only (pace.sim.look)
         self.payload_layout = payload_layout
@@ -636,6 +643,8 @@ class Go1Env(gym.Env):
         for _ in range(self.n_sub):
             if self.gyro_dofs is not None:
                 self._gyro()
+            if self.substep_hook is not None:  # e.g. pace.sim.ground: per-foot ground contact
+                self.substep_hook()
             mujoco.mj_step(self.model, self.data)
         if self.motor_rated_nm is not None:
             self._update_heat()
