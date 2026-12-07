@@ -42,6 +42,8 @@ class Shot:
     hud: bool = True
     sensors: bool = True  # height network + IMU (pace.sim.look.SensorOverlay)
     push_mps: float = 0.0  # shove the robot sideways every PUSH_EVERY_S by this velocity change
+    elevation_deg: float = -14.0  # camera pitch (more negative: more from above)
+    distance_x: float = 0.85  # camera distance, x the panel's camera distance
 
 
 def _font(px: int):
@@ -377,7 +379,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
     opt = mujoco.MjvOption()
     if shot.forces:
         opt.flags[mujoco.mjtVisFlag.mjVIS_CONTACTFORCE] = 1
-    cam = FollowCamera(distance=panel.camera_m * 0.85, elevation=-14.0)
+    cam = FollowCamera(distance=panel.camera_m * shot.distance_x, elevation=shot.elevation_deg)
     overlay = BalanceOverlay(scale=float(env.scale))
     sensors = SensorOverlay(scale=float(env.scale))
     hud = Hud(title, status, shot.width, shot.height)
@@ -431,6 +433,8 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                 overlay.draw(renderer.scene, b, panel.ground_z)
             if shot.sensors:
                 sensors.draw(renderer.scene, env)
+            if hasattr(panel, "draw_extra"):  # e.g. pace.chaos: tracks, bubble, planned path
+                panel.draw_extra(renderer.scene)
             if shot.push_mps > 0 and panel.k - last_push[1] < int(0.6 / panel.dt):
                 _push_arrow(renderer.scene, d.xpos[env.trunk], last_push[0], env.scale)
             img = Image.fromarray(renderer.render())
@@ -454,6 +458,8 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                         (240, 70, 50) if panel.falls else (255, 255, 255),
                     ),
                 ]
+                if hasattr(panel, "hud_rows"):
+                    rows += panel.hud_rows()
                 heat = None
                 if getattr(env, "motor_rated_nm", None):
                     heat = (float(np.sqrt(env.heat.max())), float(env.motor_rated_nm))
