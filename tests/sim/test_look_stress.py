@@ -127,3 +127,10 @@ def test_sensor_view_mesh_drapes_the_ground_and_holds_the_inputs():
     on = M[view.iy0 : view.iy0 + SCAN_Y.size * k : k, view.ix0 : view.ix0 + SCAN_X.size * k : k]
     np.testing.assert_allclose(on[..., :2].reshape(-1, 2), env.scan_world[:, :2], atol=1e-9)
     assert scene.ngeom > 500
+    # ideal view (default): white input nodes sit on the mesh; show_error moves them off it
+    white = [
+        g.pos.copy()
+        for g in scene.geoms[: scene.ngeom]
+        if g.size[0] == pytest.approx(0.009 * env.scale)
+    ]
+    assert white and all(any(np.allclose(w, p) for p in on.reshape(-1, 3)) for w in white)

@@ -288,10 +288,10 @@ class SensorOverlay:
     - **Faint mesh**: the ground itself, sampled ``sub`` times finer than the scan spacing and
       lifted ``lift_m`` (x scale) so it drapes continuously over the terrain without hiding in it.
     - **Faint nodes**: the scan-spacing points of that mesh (ILLUSTRATIVE context, not inputs).
-    - **White nodes and links**: the 35 inputs, at the height *the reading implies*, so noise,
-      the per-episode bias, dropped returns (grey rings, read as level ground) and occluded
-      chunks show exactly as the walker received them; where they sit off the mesh, that is
-      what the walker's sensor got wrong.
+    - **White nodes and links**: the 35 inputs on the same mesh, at the true ground (an ideal
+      sensor); dropped returns (grey rings, read as level ground) still show. With
+      ``show_error=True`` they sit at the height *the reading implies* instead, so the noise and
+      per-episode bias the walker actually received show as offsets from the mesh.
     - **IMU**: short x/y/z axes at the ``imu`` site, where the gyro and velocity sensors sit.
 
     The whole network is placed from the scan itself and refreshes with it at 10 Hz, so the
@@ -299,11 +299,12 @@ class SensorOverlay:
     """
 
     def __init__(self, scale: float = 1.0, reach_x=(-1.2, 1.6), reach_y: float = 0.9,
-                 sub: int = 3, lift_m: float = 0.008):  # fmt: skip
+                 sub: int = 3, lift_m: float = 0.008, show_error: bool = False):  # fmt: skip
         from pace.sim.go1 import SCAN_X, SCAN_Y
 
         self.s, self.sub = float(scale), int(sub)
         self.lift = lift_m * self.s
+        self.show_error = show_error
         dx, dy = float(SCAN_X[1] - SCAN_X[0]), float(SCAN_Y[1] - SCAN_Y[0])
         nx0 = round((SCAN_X[0] - reach_x[0]) / dx)  # coarse cells behind the scan
         ny0 = round((SCAN_Y[0] + reach_y) / dy)
@@ -361,7 +362,10 @@ class SensorOverlay:
                     rr, cc = (r - self.iy0) // k, (c - self.ix0) // k
                     if not (0 <= rr < SCAN_Y.size and 0 <= cc < SCAN_X.size):
                         _add(scene, sphere, [0.0055 * s, 0, 0], M[r, c], NET_NODE_RGBA)
-            grid = pts.reshape(SCAN_Y.size, SCAN_X.size, 3)
+            if self.show_error:  # where the walker's noisy reading put each point
+                grid = pts.reshape(SCAN_Y.size, SCAN_X.size, 3)
+            else:  # ideal reading: the scan points on the true-ground mesh
+                grid = M[self.iy0 :: k, self.ix0 :: k][: SCAN_Y.size, : SCAN_X.size]
             okg = ok.reshape(SCAN_Y.size, SCAN_X.size)
             for r in range(SCAN_Y.size):  # the 35 inputs, linked to each other
                 for c in range(SCAN_X.size):
