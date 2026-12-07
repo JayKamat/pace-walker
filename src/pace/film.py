@@ -45,6 +45,8 @@ class Shot:
     elevation_deg: float = -14.0  # camera pitch (more negative: more from above)
     distance_x: float = 0.85  # camera distance, x the panel's camera distance
     io_panel: bool = True  # the walker inputs -> outputs panel (top right)
+    fps: int = FPS
+    draft: bool = False  # smaller shadow map and less anti-aliasing: renders about 3x faster
 
 
 def _font(px: int):
@@ -385,15 +387,18 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
     sensors = SensorOverlay(scale=float(env.scale))
     hud = Hud(title, status, shot.width, shot.height)
     route = _route_points(panel)
-    steps_per_frame = max(1, round(shot.speed / FPS / panel.dt))
+    fps = shot.fps
+    if shot.draft:
+        m.vis.quality.shadowsize, m.vis.quality.offsamples = 2048, 2
+    steps_per_frame = max(1, round(shot.speed / fps / panel.dt))
     for _ in range(int(shot.skip_s / panel.dt)):
         panel.step()
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    n_frames = int(shot.seconds * FPS)
+    n_frames = int(shot.seconds * fps)
     writer = imageio.get_writer(
         out,
-        fps=FPS,
+        fps=fps,
         codec="libx264",
         quality=8,
         macro_block_size=8,
@@ -422,7 +427,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                 )
             )
             t_s = panel.k * panel.dt
-            c = cam.update(b.com, yaw, shot.orbit_deg_per_s * f / FPS)
+            c = cam.update(b.com, yaw, shot.orbit_deg_per_s * f / fps)
             renderer.update_scene(d, c, opt)
             here = int(np.argmin(np.linalg.norm(route[:, :2] - b.com[:2], axis=1)))
             near = route[here : here + 60]  # the next ~30 m of the route
@@ -466,7 +471,7 @@ def film(panel, shot: Shot, title: str, status: str, out: Path, echo=print) -> P
                     heat = (float(np.sqrt(env.heat.max())), float(env.motor_rated_nm))
                 hud.draw(img, rows, b, yaw, t_s, heat, env if shot.io_panel else None)
             writer.append_data(np.asarray(img))
-            if f % (FPS * 5) == 0:
+            if f % (fps * 5) == 0:
                 echo(f"  frame {f}/{n_frames}  sim {t_s:.1f} s  falls {panel.falls}")
             if panel.done:
                 break
