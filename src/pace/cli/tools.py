@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+
 import typer
 
 from pace.cli.app import app
@@ -40,6 +43,40 @@ def run(
 
     name, cfg = load_experiment(experiment, overrides)
     RUNNERS[name](cfg, echo=typer.echo)
+
+
+@app.command()
+def demo(
+    name: str = typer.Argument("", help="Demo name; leave empty for the menu."),
+    seed: int = typer.Option(0, help="Added to each run's study seed."),
+    speed: int = typer.Option(0, help="Times real time: 1, 2, 5, 10, 20 or 40 (0: default)."),
+    check: bool = typer.Option(False, help="Only check that every demo's files are here."),
+    headless: bool = typer.Option(False, help="Walk the runs with no window and print results."),
+    snapshot: str = typer.Option("", help="Save one frame to this PNG, then close the window."),
+    snapshot_at: float = typer.Option(30.0, help="--snapshot: simulated seconds to play first."),
+    cinematic: bool = typer.Option(
+        False, help="Sky, sun and shadows, with balance markers (key B toggles them)."
+    ),
+):
+    """Play the progress deck's job A videos live in a MuJoCo window (simulation only)."""
+    from pace.demo import DEMOS, SPEEDS, menu, missing_files, play_demo, run_headless
+
+    if check:
+        gone = {n: missing_files(d) for n, d in DEMOS.items()}
+        for n, files in gone.items():
+            typer.echo(f"{n}: " + ("ready" if not files else f"MISSING {files}"))
+        raise typer.Exit(code=1 if any(gone.values()) else 0)
+    if not name:
+        menu()
+        return
+    if name not in DEMOS:
+        raise typer.BadParameter(f"unknown demo {name!r}; choose from {', '.join(DEMOS)}")
+    if speed and speed not in SPEEDS:
+        raise typer.BadParameter(f"--speed must be one of {SPEEDS}")
+    if headless:
+        run_headless(DEMOS[name], seed)
+        return
+    play_demo(name, seed, speed, snapshot=snapshot, snapshot_at_s=snapshot_at, cinematic=cinematic)
 
 
 @app.command()
@@ -103,3 +140,116 @@ def play(
         tile = quincy_patch(row, col, size, terrain_scale)
         typer.echo(f"Quincy Quarries lidar patch {tile.tile_id} (USGS 3DEP 1 m, simulation)")
     run_play(preset, payload, seed, robot, tile, path, balance, terrain_gait)
+
+
+@app.command()
+def film(
+    name: str = typer.Argument("carrier", help="Demo to film (see `pace demo`)."),
+    seconds: float = typer.Option(30.0, help="Video length in seconds."),
+    skip: float = typer.Option(10.0, help="Simulated seconds walked before filming."),
+    speed: float = typer.Option(1.0, help="Simulated seconds per video second."),
+    width: int = typer.Option(1280, help="Video width in pixels (height is 9/16 of it)."),
+    orbit: float = typer.Option(0.0, help="Camera orbit speed, degrees per second."),
+    push: float = typer.Option(0.0, help="Shove the robot every 3 s by this many m/s."),
+    out: str = typer.Option("", help="Output .mp4 (default data/interim/films/<name>.mp4)."),
+):
+    """Render a demo run as a presentation video: sky, shadows, balance markers, HUD."""
+    from pathlib import Path
+
+    if sys.platform != "darwin":
+        os.environ.setdefault("MUJOCO_GL", "egl")
+    from pace.film import Shot, film_demo
+
+    shot = Shot(width=width, height=width * 9 // 16, seconds=seconds, speed=speed,
+                skip_s=skip, orbit_deg_per_s=orbit, push_mps=push)  # fmt: skip
+    path = film_demo(name, shot, Path(out) if out else None, echo=typer.echo)
+    typer.echo(f"wrote {path} (simulation only)")
+
+
+@app.command()
+def stress(
+    load_kg: float = typer.Option(90.0, help="Payload on the heavy carrier, kg."),
+    policy: str = typer.Option("", help="Walker .pt (default: the lidar walker)."),
+    rated: float = typer.Option(174.0, help="Continuous motor torque, N·m (145 = today's)."),
+    seeds: int = typer.Option(20, help="Walks per stress level."),
+    seconds: float = typer.Option(20.0, help="Length of each walk, s."),
+    workers: int = typer.Option(4, help="Parallel workers."),
+):
+    """Balance stress test: shoves, noise, lag, weak motors, slippery ground, shifted load."""
+    import csv
+    import json
+    from pathlib import Path
+
+    os.environ.setdefault("MUJOCO_GL", "disable")
+    from pace.demo import CARRIER_KG, LIDAR_WALKER
+    from pace.parallel import map_jobs
+    from pace.registry import GO1_HL_SCALE
+    from pace.runs import finish_run, start_run
+    from pace.sim.stress import stress_jobs, stress_ladder, summarize
+
+    policy = policy or LIDAR_WALKER
+    kwargs = dict(load_frac=load_kg / CARRIER_KG, payload_layout="panniers",
+                  motor_rated_nm=rated, height_scan=True)  # fmt: skip
+    ladder = stress_ladder(GO1_HL_SCALE)
+    config = dict(robot="go1_hl", load_kg=load_kg, policy=policy, rated_nm=rated,
+                  seeds=seeds, seconds=seconds, speed_mps=0.8,
+                  stresses=[s.name for s in ladder])  # fmt: skip
+    run = start_run("stress", config, seeds=range(seeds))
+    jobs = stress_jobs("go1_hl", kwargs, policy, ladder, range(seeds), seconds, 0.8)
+    rows = map_jobs(_stress_job, jobs, workers=workers)
+    keys = sorted({k for r in rows for k in r})
+    with open(run / "results.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, keys)
+        w.writeheader()
+        w.writerows(rows)
+    summary = summarize(rows)
+    (run / "summary.json").write_text(json.dumps(summary, indent=2))
+    for s in summary:
+        typer.echo(
+            f"{s['stress']:<20} falls {s['falls']:>2}/{s['walks']}   "
+            f"margin p05 {s['margin_p05_cm']:+5.1f} cm   mean {s['margin_mean_cm']:+5.1f} cm"
+        )
+    from pace.sim.stress import plot_summary
+
+    fig = run / "stress.png"
+    plot_summary(
+        summary, fig, f"Where balance breaks: heavy carrier, {load_kg:g} kg, {Path(policy).stem}"
+    )
+    finish_run(
+        run, {"results": run / "results.csv", "summary": run / "summary.json", "figure": fig}
+    )
+    typer.echo(f"run folder: {run} (simulation only)")
+
+
+def _stress_job(job):
+    from pace.sim.stress import walk_stressed
+
+    return walk_stressed(job)
+
+
+@app.command()
+def compare(
+    walker: list[str] = typer.Option(
+        ...,
+        help="LABEL=POLICY.pt[=STRESS_SUMMARY.json], once per panel, left to right.",
+    ),
+    load_kg: float = typer.Option(90.0, help="Payload on the heavy carrier, kg."),
+    seed: int = typer.Option(0, help="Seed for every panel."),
+    width: int = typer.Option(1920, help="Video width in pixels."),
+    workers: int = typer.Option(4, help="Scenes rendered in parallel."),
+):
+    """Side-by-side video of walkers under the same stresses, plus a fall-rate chart."""
+    if sys.platform != "darwin":
+        os.environ.setdefault("MUJOCO_GL", "egl")
+    from pace.compare import Walker
+    from pace.compare import compare as run_compare
+
+    walkers = []
+    for spec in walker:
+        parts = spec.split("=")
+        if len(parts) not in (2, 3):
+            raise typer.BadParameter(f"--walker {spec!r}: use LABEL=POLICY[=SUMMARY]")
+        walkers.append(Walker(*parts))
+    out = run_compare(walkers, load_kg=load_kg, seed=seed, width=width, workers=workers,
+                      echo=typer.echo)  # fmt: skip
+    typer.echo(f"wrote {out} (simulation only)")

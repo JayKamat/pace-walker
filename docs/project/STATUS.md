@@ -519,6 +519,83 @@ hidden-rock levels x 0/30/60/90 kg x 0.5/0.8/1.1 m/s) give, at 0.8 m/s on rock-f
   `benchmarks.py`); outputs in `data/interim/cost/patch_energy/`. `follow_route_go1` takes
   `on_step=` for per-step logging such as the power model.
 
+## Balance view and balance stress test (HYPOTHETICAL robot, PRELIMINARY, simulation only)
+
+Runs in this section: Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, 4 Dec 2026,
+run folder `20261204_074630_stress`. Rebuild with `pace stress --seeds 30 --workers 4`
+(figure: `reports/figures/stress_ladder_carrier90.png`).
+
+**Look.** `pace film <demo>` renders a demo run to mp4 with sky, a sun that casts the robot's
+shadow, a natural ground texture, a smooth follow camera and a HUD; `pace demo <demo>
+--cinematic` shows the same live (key B toggles the markers). Markers: centre of mass, the
+box the four feet span, feet in contact, contact force arrows, the capture point and
+footprints (`pace.sim.look`, `pace.sim.balance`). The look never changes the physics (test
+`test_cinematic_look_keeps_the_physics`). `--push 1.2` shoves the robot sideways every 3 s.
+
+**Sensor view** (key L live, on in films). One height network draped on the ground around the
+robot: the walker's 35 scan inputs (a fixed 7 x 5 grid that turns with it) as white nodes
+and links on the true ground, the same grid continued faintly around it, dropped returns as
+grey rings, IMU axes, and a HUD panel of this step's inputs and 12 joint targets. Inputs are
+drawn as an ideal sensor would read them; the walker still gets its trained noise and bias
+(`SensorOverlay(show_error=True)` draws it). ILLUSTRATIVE.
+
+**Stress test.** Heavy carrier with cooled knees, 90 kg side packs, lidar walker
+(`go1_lidar_best.pt`), flat ground, 0.8 m/s, 30 walks of 20 s per level. Percent of walks
+that fall:
+
+| Stress | Levels → fall rate |
+|---|---|
+| none | 0 % |
+| side shove (velocity change) | 1 m/s 0 %, 2 m/s 13 %, 3 m/s 83 %, 4–5 m/s 100 % |
+| sensor noise (× training noise) | ×4 0 %, ×8 13 %, ×16 100 % |
+| control lag | 20–40 ms 0 %, 60 ms 3 %, 80–100 ms 100 % |
+| motor strength | 80–70 % 0 %, 60 % 80 %, 50 % 100 % |
+| ground friction | 0.3 0 %, 0.15 17 %, 0.08 100 % |
+| load slid forward | 19 cm 0 %, 38 cm 53 %, 57 cm 100 % |
+| load slid sideways | 9–19 cm 0 %, 28 cm 63 % |
+| all at once (2 m/s, ×4, 40 ms, 80 %, 0.3, 19 + 9 cm) | 100 % |
+
+Read: the walker tolerates each stress alone at moderate levels, has sharp cliffs (lag past
+60 ms, motors under 70 %), and falls every time when moderate stresses combine. Training
+never included shoves, lag, motor weakness or a sliding load, which is the next step
+(a walker trained against these, with the capture point as an input or reward term).
+
+### First balance-aware retrain (PRELIMINARY, simulation only)
+
+`go1_hl_cool_balance.yaml` on Jay's Mac, 1,500 iterations in 8 min 21 s, run
+`20261204_034342_go1_finetune`. Stress tests `20261204_034323_stress` (before) and
+`20261204_035253_stress` (after), 30 walks per level, falls before → after:
+
+| Stress | Before | After |
+|---|---|---|
+| none (capture margin, 5th percentile) | 0 (+9.0 cm) | 0 (+13.2 cm) |
+| shove 2 / 3 m/s | 7 / 27 | 5 / 25 |
+| noise ×8 | 6 | 1 |
+| lag 80 ms | 30 | 2 |
+| motors 60 % | 24 | 29 |
+| friction 0.15 | 5 | 18 |
+| load 38 cm forward | 14 | 30 |
+| load 28 cm sideways | 19 | 0 |
+| all at once | 30 | 30 |
+
+A trade, not a win: better with lag, noise and a sideways load, worse on slippery ground and a
+forward load, and on clean held-out Quincy patches it fell more (88 % load 0 → 17 %, 12 patches,
+one fall ≈ 8 points). Not swapped in. Second try: `go1_hl_cool_balance_v2.yaml`. Mac baselines
+differ slightly from the cloud run above (shove 2 m/s 7 vs 4 of 30).
+
+### Second balance-aware retrain (PRELIMINARY, simulation only)
+
+`go1_hl_cool_balance_v2.yaml` on Jay's Mac, 3,000 iterations in 16 min, run
+`20261204_035407_go1_finetune`, stress test `20261204_041103_stress`. Falls out of 30,
+before / v1 / v2: shove 3 m/s 27 / 25 / 22; noise ×8 6 / 1 / 7; lag 80 ms 30 / 2 / 3;
+motors 60 % 24 / 29 / 25; friction 0.15 5 / 18 / 0; load 38 cm forward 14 / 30 / 0; load
+28 cm sideways 19 / 0 / 0; all at once 30 / 30 / 30. Total over the 28 levels: 369 / 349 / 301.
+Clean held-out Quincy patches at 88 / 100 / 117 % load: fell 0 / 0 / 8 % before, 8 / 8 / 17 %
+after (12 patches; one fall ≈ 8 points); distance about the same (12.1–13.2 m vs 12.9–13.1 m).
+Iterations 1000 and 2500 had no falls at 88 and 100 % load, but only the final weights were
+kept; `finetune_go1` now keeps every evaluated checkpoint (`go1_finetuned_it<N>.pt`).
+Shoves of 4 m/s and more topple every walker.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

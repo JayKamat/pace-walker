@@ -16,6 +16,7 @@ Control at 50 Hz (5 physics steps of 4 ms). Simulation only.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -76,6 +77,11 @@ def fetch_go1_assets(root: Path | None = None) -> tuple[Path, Path]:
                       [GO1_TASK, Path(GO1_ONNX).parent.as_posix()])  # fmt: skip
     if not (men / "unitree_go1" / "assets").exists():
         _sparse_clone(MENAGERIE_URL, MENAGERIE_SHA, men, ["unitree_go1"])
+    # the Playground scene files reach the Go1 meshes through mujoco_playground/
+    # mujoco_menagerie (its own checkout layout); point that at our copy so visual models load
+    link = pg / GO1_TASK.split("/_src/")[0] / "mujoco_menagerie"
+    if not link.exists() and link.parent.is_dir():
+        link.symlink_to(os.path.relpath(men, link.parent), target_is_directory=True)
     return pg, men / "unitree_go1"
 
 
@@ -185,10 +191,12 @@ GYRO_HZ, GYRO_DAMPING, GYRO_MAX_NM = 8.0, 1.0, 300.0
 
 def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
                 start: str = "west", payload_body: bool = False, visual: bool = True,
-                scale: float = 1.0, payload_layout: str = "top"):  # fmt: skip
+                scale: float = 1.0, payload_layout: str = "top",
+                cinematic: bool = False):  # fmt: skip
     """Compile the Go1 scene: flat floor, or ``terrain`` as a heightfield with the robot
     starting at ``start_x``; plus a payload box if ``payload_frac`` (or ``payload_body``, which
-    always adds the box so its mass can be changed per episode)."""
+    always adds the box so its mass can be changed per episode). ``cinematic`` changes only the
+    look (sky, sun, shadows; ``pace.sim.look.style_spec``), never the physics."""
     import mujoco
 
     pg, men = fetch_go1_assets()
@@ -222,7 +230,13 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
             from pace.sim.heightfield import terrain_image
 
             png = Path(tempfile.mkdtemp(prefix="pace_tex_")) / "terrain.png"
-            Image.fromarray(terrain_image(terrain)[::-1]).save(png)  # image row 0 = north
+            if cinematic:
+                from pace.sim.look import natural_image
+
+                picture = natural_image(terrain)
+            else:
+                picture = terrain_image(terrain)
+            Image.fromarray(picture[::-1]).save(png)  # image row 0 = north
             spec.add_texture(name="lidar", type=mujoco.mjtTexture.mjTEXTURE_2D, file=str(png))
             spec.add_material(name="lidar", textures=["", "lidar"], texuniform=False,
                               texrepeat=[1, 1])  # fmt: skip
@@ -255,6 +269,10 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
                           size=[v * scale for v in half],
                           mass=max(payload_frac * robot_kg, 1e-6) / len(boxes),
                           contype=0, conaffinity=0, rgba=[0.9, 0.45, 0.1, 1])  # fmt: skip
+    if cinematic and visual:
+        from pace.sim.look import style_spec
+
+        style_spec(spec, terrain is not None)
     m = spec.compile()
     m.opt.timestep = SIM_DT
     m.opt.ccd_iterations = 20
@@ -262,8 +280,13 @@ def build_model(payload_frac: float = 0.0, terrain: HeightTile | None = None,
     m.dof_damping[6:] = KD * scale**4.5
     m.actuator_gainprm[:, 0] = KP * scale**4
     m.actuator_biasprm[:, 1] = -KP * scale**4
-    m.vis.headlight.ambient[:] = 0.45
-    m.vis.headlight.diffuse[:] = 0.6
+    if cinematic:
+        from pace.sim.look import style_model
+
+        style_model(m, arrow_m=0.4 * scale)
+    else:
+        m.vis.headlight.ambient[:] = 0.45
+        m.vis.headlight.diffuse[:] = 0.6
     return m
 
 
@@ -301,7 +324,7 @@ class Go1Env(gym.Env):
 
     def _build(self, payload_frac, terrain, start, payload_body):
         return build_model(payload_frac, terrain, start, payload_body, self.visual, self.scale,
-                           self.payload_layout)  # fmt: skip
+                           self.payload_layout, self.cinematic)  # fmt: skip
 
     def _setup_sensors(self, m) -> None:
         self.imu = m.site("imu").id
@@ -321,9 +344,10 @@ class Go1Env(gym.Env):
                  motor_peak_nm: float | None = None, motor_rated_nm: float | None = None,
                  thermal_tau_s: float = 30.0, payload_layout: str = "top",
                  fall_upright: float = 0.0, height_scan: bool = False,
-                 scan_noise: bool | None = None):  # fmt: skip
+                 scan_noise: bool | None = None, cinematic: bool = False):  # fmt: skip
         import mujoco
 
+        self.cinematic = bool(cinematic)  # presentation look only (pace.sim.look)
         self.payload_layout = payload_layout
         # an episode ends when the trunk's up-vector z drops below this: 0 is Playground's
         # rule (upside down); FALL_UPRIGHT (0.3, ~70 deg) matches how route runs count a fall
@@ -332,6 +356,7 @@ class Go1Env(gym.Env):
         self.height_scan = bool(height_scan)
         self.scan_noise = noise if scan_noise is None else bool(scan_noise)
         self._scan = np.zeros(SCAN_N)
+        self.scan_world, self.scan_valid = np.zeros((SCAN_N, 3)), np.zeros(SCAN_N, dtype=bool)
         self._scan_bias, self._chunk, self._chunk_left = 0.0, None, 0
 
         # motor heat model: every joint may use ``motor_peak_nm`` in bursts, but once its
@@ -468,6 +493,11 @@ class Go1Env(gym.Env):
                 grid[r0 : r0 + nr, c0 : c0 + nc] = 0.0
                 self._chunk_left -= SCAN_EVERY
         self._scan = np.clip(h, -SCAN_CLIP, SCAN_CLIP)
+        # for drawing what the walker saw: where each return landed (world x, y, the ground
+        # height the reading implies) and whether it was a real return or a dropped one (0)
+        z_seen = self.data.qpos[2] - stand - self._scan * self.scale
+        self.scan_world = np.column_stack([p, z_seen])
+        self.scan_valid = self._scan != 0.0
 
     # -- episode --------------------------------------------------------------------------
     def _sample_command(self) -> np.ndarray:

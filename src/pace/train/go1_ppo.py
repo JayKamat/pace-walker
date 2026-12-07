@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import csv
 import multiprocessing as mp
+import shutil
 import time
 from pathlib import Path
 
@@ -85,7 +86,7 @@ def make_env(spec: dict) -> Go1Env:
         extra["knee_nm"] = GO2_KNEE_NM
     if spec.get("payload_layout"):
         extra["payload_layout"] = spec["payload_layout"]
-    return cls(**extra, terrain=terrain, payload_range=spec.get("payload_range"),
+    env = cls(**extra, terrain=terrain, payload_range=spec.get("payload_range"),
                   payload_frac=spec.get("payload_frac", 0.0), command=spec.get("command"),
                   randomize=spec.get("randomize", True), noise=spec.get("noise", True),
                   random_yaw=spec.get("random_yaw", True), start=spec.get("start", "center"),
@@ -93,6 +94,17 @@ def make_env(spec: dict) -> Go1Env:
                   visual=spec.get("visual", False),
                   fall_upright=spec.get("fall_upright", 0.0),
                   height_scan=spec.get("height_scan", False))  # fmt: skip
+    if spec.get("stress") is not None or spec.get("balance_weight"):
+        # balance training: a new random stress every episode and a capture-point reward term
+        from pace.sim.stress import StressedEnv, StressRanges
+
+        ranges = None
+        if spec.get("stress") is not None:
+            ranges = StressRanges(**{k: tuple(v) if isinstance(v, list) else v
+                                     for k, v in spec["stress"].items()})  # fmt: skip
+        env = StressedEnv(env, ranges=ranges, balance_weight=spec.get("balance_weight", 0.0),
+                          seed=int(spec.get("seed", 0)))  # fmt: skip
+    return env
 
 
 class RouteTask:
@@ -384,14 +396,18 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  init: str = "pretrained", routes_file: str = "", route_share: float = 0.0,
                  robot: str = "go1", payload_layout: str = "top", fall_upright: float = 0.0,
                  height_scan: bool = False, rocks_per_m2: float = 0.0, rocks_max_m: float = 0.15,
-                 rocks_cluster: int = 0, echo=print) -> list[dict]:  # fmt: skip
+                 rocks_cluster: int = 0, stress: dict | None = None,
+                 balance_weight: float = 0.0, echo=print) -> list[dict]:  # fmt: skip
     """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
     ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
     fresh network (e.g. ``robot="anymal_c"``). ``fall_upright`` > 0 ends training episodes at
     that tilt (``FALL_UPRIGHT`` = the route-run fall rule) instead of only upside down.
     ``height_scan`` gives the walker the lidar height scan (a 48-input walker is widened, its
     scan weights starting at zero); ``rocks_*`` scatter made-up rocks (clustered if
-    ``rocks_cluster``) on the training and test patches.
+    ``rocks_cluster``) on the training and test patches. ``stress`` (``StressRanges`` fields)
+    draws shoves, noise, lag, weak motors, slippery ground and a shifted load per episode, and
+    ``balance_weight`` rewards a capture-point margin (``pace.sim.stress.StressedEnv``);
+    evaluation stays clean so curves compare with earlier runs.
     Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
@@ -428,7 +444,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                               routes_file=str(routes_file), payload_range=tuple(loads),
                               randomize=True, noise=True, random_yaw=False, start="west",
                               max_steps=1000, fall_upright=fall_upright,
-                              height_scan=height_scan))  # fmt: skip
+                              height_scan=height_scan, stress=stress,
+                              balance_weight=balance_weight, seed=seed + i))  # fmt: skip
             continue
         flat = u < route_share + flat_share * (1 - route_share)
         specs.append(dict(robot=robot, payload_layout=payload_layout, window=str(window),
@@ -437,6 +454,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                           payload_range=tuple(loads), randomize=True, noise=True,
                           fall_upright=fall_upright, height_scan=height_scan,
                           rocks=None if flat or not rocks else {**rocks, "seed": seed + i},
+                          stress=stress, balance_weight=balance_weight, seed=seed + i,
                           ))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
                     seed)  # fmt: skip
@@ -485,6 +503,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
             done += n
             ckpt = export_actor(actor, pretrained, out_dir / "go1_finetuned.pt",
                                 iteration=done, loads=list(loads))  # fmt: skip
+            shutil.copy(ckpt, out_dir / f"go1_finetuned_it{done}.pt")  # keep every checkpoint
             record(done, ckpt)
     finally:
         env.close()

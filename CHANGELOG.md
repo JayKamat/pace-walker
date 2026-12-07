@@ -5,6 +5,18 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 ## Unreleased
 
+- Sensor view: one height network wrapped on the ground around the robot. The walker's 35
+  scan inputs are its white nodes and links (at the heights it read), the same grid continues
+  around it as a faint mesh draped on the true ground; replaces the cyan mesh and rays.
+- `pace film`: a demo run rendered to mp4 with sky, shadows, a follow camera, balance markers
+  (centre of mass, foot box, capture point, contact forces) and a HUD; `--push` shoves it.
+  `pace demo --cinematic` shows the markers live (key B).
+- `pace stress`: the heavy carrier under shoves, sensor noise, lag, weak motors, low
+  friction and a shifted load, with a fall-rate figure.
+- `pace demo` and the `demos/` launchers: the progress deck's job A runs played live, with
+  comparisons side by side on one clock.
+- `pace demo lineup` shows every robot we tried; `leaper-gait`, `go1-gait`, `carrier-75kg` and
+  `carrier-90kg` compare the original gaits with the updated walkers and motors.
 - Robot `leaper_phys`: the Leaper scaled to 15 kg with 80 N·m motors and a boxed payload, so
   a load changes speed, energy and falls. The stock `leaper` is unchanged.
 - Height tiles under the robot as a MuJoCo heightfield (`pace.sim.heightfield`,
