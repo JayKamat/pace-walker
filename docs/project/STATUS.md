@@ -631,6 +631,19 @@ choosing the bubble: the walker's stopping distance from 0.8 m/s does not grow w
 dodges by turning and slowing only. Films: `/mnt/project-files/films/chaos_*` (showcase run
 with one of each kind: `ChaosSetup(showcase=True)`).
 
+Load sweep, predicted paths vs PACE, 1 and 2 obstacles per 10 m, 10 trips each
+(`pace chaos --load-kg 0|60 --densities 1,2 --modes predict,pace`, runs
+`20261207_171909_chaos` and `20261207_172353_chaos`; 110 kg from the run above):
+
+| Load | Median gap, predicted / PACE | Obstacles hit, predicted / PACE | Falls, predicted / PACE |
+|---|---|---|---|
+| 0 kg | 1.0 / 1.0 m | 5 / 5 of 276 | 0 / 0 |
+| 60 kg | 1.0 / 1.3 m | 7 / 2 of ~276 | 0 / 0 |
+| 110 kg | 1.0 / 1.6 m | 8 / 2 of 276 | 6 / 8 |
+
+Empty, PACE is the predicting planner (load factor 1); its gap and its lead in hits grow with
+the load. Falls at 110 kg are about the same.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
