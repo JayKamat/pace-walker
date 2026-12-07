@@ -226,6 +226,7 @@ class Go1FinetuneConfig:
     rocks_cluster: int = 0  # rocks per cluster (0 = scattered evenly)
     stress: dict | None = None  # pace.sim.stress.StressRanges fields: random stress per episode
     balance_weight: float = 0.0  # reward weight on the capture-point margin (pace.sim.balance)
+    ground: dict | None = None  # pace.sim.ground.GroundRanges fields: random ground per episode
 
     def validate(self) -> None:
         # heavy-load studies may go past the project's 0-40 % range, up to twice body mass

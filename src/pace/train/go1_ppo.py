@@ -29,7 +29,7 @@ from pace.sim.go1 import Go1Env
 
 FORWARD_EVAL = (0.8, 0.0, 0.0)  # m/s forward, the evaluation command
 EVAL_FIELDS = ("iteration", "env_steps", "load", "fell_frac", "distance_m", "speed_mps",
-               "wall_s")  # fmt: skip
+               "wall_s", "ground")  # fmt: skip
 
 
 def quincy_tiles(window, n: int, size_m: float, seed: int, max_p90_deg: float = 30.0):
@@ -94,6 +94,19 @@ def make_env(spec: dict) -> Go1Env:
                   visual=spec.get("visual", False),
                   fall_upright=spec.get("fall_upright", 0.0),
                   height_scan=spec.get("height_scan", False))  # fmt: skip
+    if spec.get("ground") is not None or spec.get("ground_map_seed") is not None:
+        # ground chaos: each foot gets the ground it stands on (ice, mud, sand, ...): a fresh
+        # random layout every episode in training, a fixed patchwork per test patch
+        from pace.sim.ground import GroundEnv, GroundMap, GroundRanges
+
+        if spec.get("ground_map_seed") is not None:
+            gmap = GroundMap.patchwork(np.random.default_rng(spec["ground_map_seed"]),
+                                       length_m=44.0, width_m=24.0, x0=-12.0)  # fmt: skip
+            env = GroundEnv(env, gmap, seed=int(spec.get("seed", 0)))
+        else:
+            ranges = GroundRanges(**{k: tuple(v) if isinstance(v, list) else v
+                                     for k, v in spec["ground"].items()})  # fmt: skip
+            env = GroundEnv(env, ranges=ranges, seed=int(spec.get("seed", 0)))
     if spec.get("stress") is not None or spec.get("balance_weight"):
         # balance training: a new random stress every episode and a capture-point reward term
         from pace.sim.stress import StressedEnv, StressRanges
@@ -365,9 +378,10 @@ def _eval_job(job):
 
 def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, workers: int = 8,
              robot: str = "go1", payload_layout: str = "top", height_scan: bool = False,
-             rocks: dict | None = None):  # fmt: skip
+             rocks: dict | None = None, ground: bool = False):  # fmt: skip
     """Walk forward at 0.8 m/s from the west edge of each eval patch at each load (clean
-    sensors, no randomisation); one row per load: share fallen, mean distance and speed."""
+    sensors, no randomisation); one row per load: share fallen, mean distance and speed.
+    ``ground``: each patch also gets a fixed random patchwork of ground types."""
     from pace.parallel import map_jobs
 
     jobs = [(str(ckpt), dict(robot=robot, payload_layout=payload_layout, window=str(window),
@@ -375,13 +389,15 @@ def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, wor
                              payload_frac=x, command=FORWARD_EVAL,
                              randomize=False, noise=False, random_yaw=False, start="west",
                              max_steps=steps, height_scan=height_scan,
-                             rocks=None if not rocks else {**rocks, "seed": 7000 + i}), i, steps)
+                             rocks=None if not rocks else {**rocks, "seed": 7000 + i},
+                             ground_map_seed=9000 + i if ground else None), i, steps)
             for x in loads for i, p in enumerate(patches)]  # fmt: skip
     res = map_jobs(_eval_job, jobs, workers)
     rows = []
     for k, x in enumerate(loads):
         r = res[k * len(patches) : (k + 1) * len(patches)]
-        rows.append({"load": x, "fell_frac": float(np.mean([f for f, _, _ in r])),
+        rows.append({"load": x, "ground": "patchwork" if ground else "",
+                     "fell_frac": float(np.mean([f for f, _, _ in r])),
                      "distance_m": float(np.mean([d for _, d, _ in r])),
                      "speed_mps": float(np.mean([d / t for _, d, t in r]))})  # fmt: skip
     return rows
@@ -397,7 +413,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  robot: str = "go1", payload_layout: str = "top", fall_upright: float = 0.0,
                  height_scan: bool = False, rocks_per_m2: float = 0.0, rocks_max_m: float = 0.15,
                  rocks_cluster: int = 0, stress: dict | None = None,
-                 balance_weight: float = 0.0, echo=print) -> list[dict]:  # fmt: skip
+                 balance_weight: float = 0.0, ground: dict | None = None,
+                 echo=print) -> list[dict]:  # fmt: skip
     """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
     ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
     fresh network (e.g. ``robot="anymal_c"``). ``fall_upright`` > 0 ends training episodes at
@@ -407,7 +424,9 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     ``rocks_cluster``) on the training and test patches. ``stress`` (``StressRanges`` fields)
     draws shoves, noise, lag, weak motors, slippery ground and a shifted load per episode, and
     ``balance_weight`` rewards a capture-point margin (``pace.sim.stress.StressedEnv``);
-    evaluation stays clean so curves compare with earlier runs.
+    evaluation stays clean so curves compare with earlier runs. ``ground`` (``GroundRanges``
+    fields) gives every episode a random layout of ground types (``pace.sim.ground``); the
+    walker is then also evaluated on the test patches covered with fixed patchworks.
     Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
@@ -444,7 +463,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                               routes_file=str(routes_file), payload_range=tuple(loads),
                               randomize=True, noise=True, random_yaw=False, start="west",
                               max_steps=1000, fall_upright=fall_upright,
-                              height_scan=height_scan, stress=stress,
+                              height_scan=height_scan, stress=stress, ground=ground,
                               balance_weight=balance_weight, seed=seed + i))  # fmt: skip
             continue
         flat = u < route_share + flat_share * (1 - route_share)
@@ -455,7 +474,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                           fall_upright=fall_upright, height_scan=height_scan,
                           rocks=None if flat or not rocks else {**rocks, "seed": seed + i},
                           stress=stress, balance_weight=balance_weight, seed=seed + i,
-                          ))  # fmt: skip
+                          ground=ground))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
                     seed)  # fmt: skip
     rows: list[dict] = []
@@ -468,13 +487,18 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
         evals = evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers,
                          robot=robot, payload_layout=payload_layout, height_scan=height_scan,
                          rocks=rocks)  # fmt: skip
+        if ground is not None:
+            evals += evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers,
+                              robot=robot, payload_layout=payload_layout,
+                              height_scan=height_scan, rocks=rocks, ground=True)  # fmt: skip
         new = [{"iteration": it, "env_steps": it * num_envs * steps_per_env, **r,
                 "wall_s": round(time.perf_counter() - t0, 1)} for r in evals]  # fmt: skip
         rows.extend(new)
         with open(curve, "a", newline="") as f:
             csv.DictWriter(f, EVAL_FIELDS).writerows(new)
-        parts = [f"{100 * r['load']:.0f}%: fell {100 * r['fell_frac']:.0f}% "
-                 f"{r['distance_m']:.1f} m" for r in new]  # fmt: skip
+        parts = [f"{r['ground'] or 'clean'} {100 * r['load']:.0f}%: "
+                 f"fell {100 * r['fell_frac']:.0f}% {r['distance_m']:.1f} m"
+                 for r in new]  # fmt: skip
         echo(" | ".join(parts) + f"  (iteration {it})")
 
     try:
