@@ -16,6 +16,7 @@ Control at 50 Hz (5 physics steps of 4 ms). Simulation only.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -76,6 +77,11 @@ def fetch_go1_assets(root: Path | None = None) -> tuple[Path, Path]:
                       [GO1_TASK, Path(GO1_ONNX).parent.as_posix()])  # fmt: skip
     if not (men / "unitree_go1" / "assets").exists():
         _sparse_clone(MENAGERIE_URL, MENAGERIE_SHA, men, ["unitree_go1"])
+    # the Playground scene files reach the Go1 meshes through mujoco_playground/
+    # mujoco_menagerie (its own checkout layout); point that at our copy so visual models load
+    link = pg / GO1_TASK.split("/_src/")[0] / "mujoco_menagerie"
+    if not link.exists() and link.parent.is_dir():
+        link.symlink_to(os.path.relpath(men, link.parent), target_is_directory=True)
     return pg, men / "unitree_go1"
 
 
