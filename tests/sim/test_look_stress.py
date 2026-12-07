@@ -104,7 +104,7 @@ def test_training_env_draws_a_stress_each_episode_and_pays_for_balance():
     assert env.stress != first
 
 
-def test_sensor_view_is_one_lattice_with_the_inputs_inside_and_ghosts_behind():
+def test_sensor_view_mesh_drapes_the_ground_and_holds_the_inputs():
     import mujoco
 
     from pace.registry import ROBOTS
@@ -113,18 +113,17 @@ def test_sensor_view_is_one_lattice_with_the_inputs_inside_and_ghosts_behind():
 
     env, _ = ROBOTS.get("go1")(0.0, visual=True, cinematic=True, height_scan=True)
     env.reset(seed=0)
-    view = SensorOverlay(float(env.scale), ghosts=3)
-    scene = mujoco.MjvScene(env.model, maxgeom=6000)
-    for _ in range(40):  # 8 scan refreshes
+    view = SensorOverlay(float(env.scale), sub=2)
+    scene = mujoco.MjvScene(env.model, maxgeom=8000)
+    for _ in range(10):
         env.step(np.zeros(env.model.nu))
-        scene.ngeom = 0
-        view.draw(scene, env)
-    assert len(view.ghosts) == 4  # 3 ghosts + the current scan
-    # the inputs sit exactly on the lattice, and the lattice keeps the scan spacing around them
-    r, c = view.iy0, view.ix0
-    inner = view.lattice[r : r + SCAN_Y.size, c : c + SCAN_X.size]
-    np.testing.assert_allclose(inner.reshape(-1, 3), env.scan_world)
-    step = np.linalg.norm(view.lattice[0, 1, :2] - view.lattice[0, 0, :2])
-    assert step == pytest.approx((SCAN_X[1] - SCAN_X[0]) * env.scale, rel=1e-6)
-    assert view.lattice.shape[0] * view.lattice.shape[1] > 4 * SCAN_X.size * SCAN_Y.size
-    assert scene.ngeom > 300  # nodes and links
+    view.draw(scene, env)
+    M = view.mesh
+    # every mesh node sits just above the true ground
+    for p in M.reshape(-1, 3)[::17]:
+        assert p[2] - env.ground_z(p[0], p[1]) == pytest.approx(view.lift, abs=1e-9)
+    # the scan points lie on the mesh (same pose and spacing), every sub-th node
+    k = view.sub
+    on = M[view.iy0 : view.iy0 + SCAN_Y.size * k : k, view.ix0 : view.ix0 + SCAN_X.size * k : k]
+    np.testing.assert_allclose(on[..., :2].reshape(-1, 2), env.scan_world[:, :2], atol=1e-9)
+    assert scene.ngeom > 500

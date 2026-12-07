@@ -47,9 +47,8 @@ robot. Its white nodes and links are the walker's 35-point height scan: a fixed 
 that turns with the robot (0.2 m x 0.15 m spacing x robot scale, heights from a height map as a
 lidar-built map would give them), drawn at the height the walker *read*, so noise, bias and
 dropped returns (grey rings) show as it received them; it refreshes at 10 Hz like in training.
-The faint nodes and links continue the same grid around the robot at the true ground height
-(ILLUSTRATIVE context, not an input). Fading white ghost nodes are the last 8 scans (0.8 s):
-the network reads only the current one, and earlier ones reach it only through its own last
-action. Small x/y/z axes mark the IMU. In films, a panel shows this
-step's network inputs (scan grid, IMU tilt and turn rate, command) and its 12 joint-target
+A faint mesh continues the same grid around the robot, sampled 3 times finer and draped on
+the true ground, with faint nodes at the scan spacing (ILLUSTRATIVE context, not an input);
+where a white node sits off it, that is the walker's sensor error. Small x/y/z axes mark the
+IMU. In films, a panel shows this step's network inputs (scan grid, IMU tilt and turn rate, command) and its 12 joint-target
 outputs.

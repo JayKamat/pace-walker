@@ -7,8 +7,7 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 - Sensor view: one height network wrapped on the ground around the robot. The walker's 35
   scan inputs are its white nodes and links (at the heights it read), the same grid continues
-  faintly around it at the true ground height, and the last 8 scans fade as ghost nodes;
-  replaces the cyan mesh and rays.
+  around it as a faint mesh draped on the true ground; replaces the cyan mesh and rays.
 - `pace film`: a demo run rendered to mp4 with sky, shadows, a follow camera, balance markers
   (centre of mass, foot box, capture point, contact forces) and a HUD; `--push` shoves it.
   `pace demo --cinematic` shows the markers live (key B).

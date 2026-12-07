@@ -270,88 +270,73 @@ class FollowCamera:
 
 
 INPUT_RGBA = (1.0, 1.0, 1.0, 0.95)  # the 35 real inputs: white nodes
-INPUT_LINK_RGBA = (1.0, 1.0, 1.0, 0.45)
-NET_NODE_RGBA = (0.88, 0.93, 1.0, 0.3)  # the rest of the lattice: same grid, faint
-NET_LINK_RGBA = (0.88, 0.93, 1.0, 0.13)
-GHOST_RGB = (0.92, 0.95, 1.0)  # past scans, fading
+INPUT_LINK_RGBA = (1.0, 1.0, 1.0, 0.5)
+NET_NODE_RGBA = (0.88, 0.93, 1.0, 0.32)  # the scan grid continued around the robot
+NET_LINK_RGBA = (0.88, 0.93, 1.0, 0.14)  # fine mesh draped on the ground
 DROP_RGBA = (0.8, 0.82, 0.86, 0.35)
 
 
 class SensorOverlay:
-    """What the walker senses, drawn as one height network wrapped on the ground around it.
+    """What the walker senses, drawn as one height network draped on the ground around it.
 
     The walker's height scan (``pace.sim.go1`` ``SCAN_*``) is a fixed 7 x 5 grid in the robot's
     heading frame (0.4 m behind to 0.8 m ahead, 0.3 m to each side, 0.2 m x 0.15 m spacing,
     x robot scale) whose ground heights come from a height map, as a lidar-built map would give
-    them; points are not random and are not ray-cast. This overlay draws that grid as part of a
-    larger lattice with the same spacing and pose (``reach_x`` behind/ahead, ``reach_y`` to each
-    side), so everything is one network:
+    them; points are not random and are not ray-cast. This overlay continues that grid around
+    the robot (``reach_x`` behind/ahead, ``reach_y`` to each side) in the same pose:
 
+    - **Faint mesh**: the ground itself, sampled ``sub`` times finer than the scan spacing and
+      lifted ``lift_m`` (x scale) so it drapes continuously over the terrain without hiding in it.
+    - **Faint nodes**: the scan-spacing points of that mesh (ILLUSTRATIVE context, not inputs).
     - **White nodes and links**: the 35 inputs, at the height *the reading implies*, so noise,
       the per-episode bias, dropped returns (grey rings, read as level ground) and occluded
-      chunks show exactly as the walker received them.
-    - **Faint nodes and links**: the same lattice continued around the robot at the true ground
-      height (ILLUSTRATIVE context, not a walker input).
-    - **Ghost nodes**: the last ``ghosts`` scans (0.1 s apart), fading with age. The network
-      reads only the current scan; earlier ones reach it only through its own last action.
+      chunks show exactly as the walker received them; where they sit off the mesh, that is
+      what the walker's sensor got wrong.
     - **IMU**: short x/y/z axes at the ``imu`` site, where the gyro and velocity sensors sit.
 
-    The whole lattice is placed from the scan itself and refreshes with it at 10 Hz, so the
-    inputs and the context never drift apart.
+    The whole network is placed from the scan itself and refreshes with it at 10 Hz, so the
+    inputs and the mesh never drift apart.
     """
 
-    def __init__(self, scale: float = 1.0, ghosts: int = 8, reach_x=(-1.2, 1.6),
-                 reach_y: float = 0.9):  # fmt: skip
+    def __init__(self, scale: float = 1.0, reach_x=(-1.2, 1.6), reach_y: float = 0.9,
+                 sub: int = 3, lift_m: float = 0.008):  # fmt: skip
         from pace.sim.go1 import SCAN_X, SCAN_Y
 
-        self.s = float(scale)
-        self.n_ghosts = ghosts
-        self.ghosts: list[np.ndarray] = []  # earlier scans (valid points), newest last
-        self.dx = float(SCAN_X[1] - SCAN_X[0])
-        self.dy = float(SCAN_Y[1] - SCAN_Y[0])
-        nx0 = round((SCAN_X[0] - reach_x[0]) / self.dx)
-        ny0 = round((SCAN_Y[0] + reach_y) / self.dy)
-        self.lx = SCAN_X[0] + self.dx * np.arange(
-            -nx0, round((reach_x[1] - SCAN_X[0]) / self.dx) + 1
-        )
-        self.ly = SCAN_Y[0] + self.dy * np.arange(-ny0, round((reach_y - SCAN_Y[0]) / self.dy) + 1)
-        self.ix0, self.iy0 = nx0, ny0  # where the 35-point scan sits in the lattice
+        self.s, self.sub = float(scale), int(sub)
+        self.lift = lift_m * self.s
+        dx, dy = float(SCAN_X[1] - SCAN_X[0]), float(SCAN_Y[1] - SCAN_Y[0])
+        nx0 = round((SCAN_X[0] - reach_x[0]) / dx)  # coarse cells behind the scan
+        ny0 = round((SCAN_Y[0] + reach_y) / dy)
+        nx = nx0 + round((reach_x[1] - SCAN_X[0]) / dx) + 1
+        ny = ny0 + round((reach_y - SCAN_Y[0]) / dy) + 1
+        k = self.sub
+        self.fx = SCAN_X[0] + dx * (np.arange((nx - 1) * k + 1) / k - nx0)  # fine mesh axes
+        self.fy = SCAN_Y[0] + dy * (np.arange((ny - 1) * k + 1) / k - ny0)
+        self.ix0, self.iy0 = nx0 * k, ny0 * k  # first scan point in the fine mesh
         self._key = None
-        self.lattice = np.zeros((self.ly.size, self.lx.size, 3))
-        self.is_input = np.zeros((self.ly.size, self.lx.size), bool)
-        self.is_input[ny0 : ny0 + SCAN_Y.size, nx0 : nx0 + SCAN_X.size] = True
+        self.mesh = np.zeros((self.fy.size, self.fx.size, 3))
 
     def reset(self) -> None:
-        self.ghosts, self._key = [], None
-
-    def _remember(self, pts, ok) -> None:
-        cur = pts[ok]
-        if not self.ghosts or not np.array_equal(self.ghosts[-1], cur):
-            self.ghosts.append(cur.copy())
-            del self.ghosts[: -(self.n_ghosts + 1)]
+        self._key = None
 
     def _rebuild(self, env, pts) -> None:
-        """Lattice in the pose of this scan: its axes come from the scan grid itself."""
+        """Mesh in the pose of this scan: its axes come from the scan grid itself."""
         from pace.sim.go1 import SCAN_X, SCAN_Y
 
         g = pts.reshape(SCAN_Y.size, SCAN_X.size, 3)[..., :2]
-        ex = (g[0, -1] - g[0, 0]) / ((SCAN_X[-1] - SCAN_X[0]) * self.s)
+        ex = g[0, -1] - g[0, 0]
         ex /= max(float(np.linalg.norm(ex)), 1e-9)
         ey = np.array([-ex[1], ex[0]])
         origin = g[0, 0] - (SCAN_X[0] * ex + SCAN_Y[0] * ey) * self.s
-        X, Y = np.meshgrid(self.lx * self.s, self.ly * self.s)
+        X, Y = np.meshgrid(self.fx * self.s, self.fy * self.s)
         xy = origin + X[..., None] * ex + Y[..., None] * ey
-        z = np.vectorize(env.ground_z)(xy[..., 0], xy[..., 1])
-        self.lattice = np.dstack([xy, z])
-        r, c = self.iy0, self.ix0
-        self.lattice[r : r + SCAN_Y.size, c : c + SCAN_X.size] = pts.reshape(
-            SCAN_Y.size, SCAN_X.size, 3
-        )
+        z = np.vectorize(env.ground_z)(xy[..., 0], xy[..., 1]) + self.lift
+        self.mesh = np.dstack([xy, z])
 
     def draw(self, scene, env) -> None:
         import mujoco
 
-        s = self.s
+        s, k = self.s, self.sub
         m, d = env.model, env.data
         sphere, cyl = mujoco.mjtGeom.mjGEOM_SPHERE, mujoco.mjtGeom.mjGEOM_CYLINDER
         if getattr(env, "height_scan", False) and np.any(env.scan_world):
@@ -362,31 +347,30 @@ class SensorOverlay:
             if key != self._key:
                 self._rebuild(env, pts)
                 self._key = key
-            self._remember(pts, ok)
-            L, inp = self.lattice, self.is_input
-            okl = np.ones(inp.shape, bool)
-            okl[self.iy0 : self.iy0 + SCAN_Y.size, self.ix0 : self.ix0 + SCAN_X.size] = ok.reshape(
-                SCAN_Y.size, SCAN_X.size
-            )
-            ny, nx = inp.shape
-            for r in range(ny):  # links to the right and up neighbour
+            M = self.mesh
+            ny, nx = M.shape[:2]
+            for r in range(ny):  # fine mesh draped on the ground
                 for c in range(nx):
-                    for r2, c2 in ((r, c + 1), (r + 1, c)):
-                        if r2 < ny and c2 < nx and okl[r, c] and okl[r2, c2]:
-                            both = inp[r, c] and inp[r2, c2]
-                            rgba, w = (INPUT_LINK_RGBA, 0.0028) if both else (NET_LINK_RGBA, 0.0018)
-                            _line(scene, L[r, c], L[r2, c2], rgba, w * s)
-            n = len(self.ghosts) - 1  # the last entry is the current scan
-            for i, old in enumerate(self.ghosts[:-1]):  # ghost nodes: scans already used
-                a = 0.08 + 0.32 * (i + 1) / max(n, 1)
-                for p in old:
-                    _add(scene, sphere, [0.006 * s, 0, 0], p, (*GHOST_RGB, a))
-            for r in range(ny):
-                for c in range(nx):
-                    p = L[r, c]
-                    if not inp[r, c]:
-                        _add(scene, sphere, [0.0055 * s, 0, 0], p, NET_NODE_RGBA)
-                    elif okl[r, c]:
+                    if c + 1 < nx:
+                        _line(scene, M[r, c], M[r, c + 1], NET_LINK_RGBA, 0.0014 * s)
+                    if r + 1 < ny:
+                        _line(scene, M[r, c], M[r + 1, c], NET_LINK_RGBA, 0.0014 * s)
+            r0, c0 = self.iy0 % k, self.ix0 % k
+            for r in range(r0, ny, k):  # nodes at the scan spacing
+                for c in range(c0, nx, k):
+                    rr, cc = (r - self.iy0) // k, (c - self.ix0) // k
+                    if not (0 <= rr < SCAN_Y.size and 0 <= cc < SCAN_X.size):
+                        _add(scene, sphere, [0.0055 * s, 0, 0], M[r, c], NET_NODE_RGBA)
+            grid = pts.reshape(SCAN_Y.size, SCAN_X.size, 3)
+            okg = ok.reshape(SCAN_Y.size, SCAN_X.size)
+            for r in range(SCAN_Y.size):  # the 35 inputs, linked to each other
+                for c in range(SCAN_X.size):
+                    if c + 1 < SCAN_X.size and okg[r, c] and okg[r, c + 1]:
+                        _line(scene, grid[r, c], grid[r, c + 1], INPUT_LINK_RGBA, 0.0028 * s)
+                    if r + 1 < SCAN_Y.size and okg[r, c] and okg[r + 1, c]:
+                        _line(scene, grid[r, c], grid[r + 1, c], INPUT_LINK_RGBA, 0.0028 * s)
+                    p = grid[r, c]
+                    if okg[r, c]:
                         _add(scene, sphere, [0.009 * s, 0, 0], p, INPUT_RGBA)
                     else:  # dropped return: the walker read level ground here
                         g = env.ground_z(p[0], p[1])
@@ -395,5 +379,5 @@ class SensorOverlay:
         # IMU axes
         imu = m.site("imu").id
         o, rot = d.site_xpos[imu], d.site_xmat[imu].reshape(3, 3)
-        for k, col in enumerate(((1, 0.3, 0.3, 0.8), (0.3, 1, 0.3, 0.8), (0.3, 0.5, 1, 0.8))):
-            _line(scene, o, o + rot[:, k] * 0.07 * s, col, 0.004 * s)
+        for k_, col in enumerate(((1, 0.3, 0.3, 0.8), (0.3, 1, 0.3, 0.8), (0.3, 0.5, 1, 0.8))):
+            _line(scene, o, o + rot[:, k_] * 0.07 * s, col, 0.004 * s)
