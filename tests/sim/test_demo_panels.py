@@ -58,7 +58,12 @@ def test_leaper_panel_walks_and_restarts():
 
 
 def test_lineup_panels_walk_and_stand():
-    from pace.demo import LINEUP, BotPanel
+    from pathlib import Path
+
+    from pace.demo import GO1_WALKER, LINEUP, BotPanel
+
+    if not Path(GO1_WALKER).exists():
+        pytest.skip("fine-tuned Go1 walker checkpoint not on this machine (runs/ is local)")
 
     walker = BotPanel(next(b for b in LINEUP if b.robot == "go1"))
     still = BotPanel(next(b for b in LINEUP if b.kind == "static"))

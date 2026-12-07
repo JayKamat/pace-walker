@@ -532,6 +532,13 @@ box the four feet span, feet in contact, contact force arrows, the capture point
 footprints (`pace.sim.look`, `pace.sim.balance`). The look never changes the physics (test
 `test_cinematic_look_keeps_the_physics`). `--push 1.2` shoves the robot sideways every 3 s.
 
+**Sensor view** (key L live, on in films). One height network draped on the ground around the
+robot: the walker's 35 scan inputs (a fixed 7 x 5 grid that turns with it) as white nodes
+and links on the true ground, the same grid continued faintly around it, dropped returns as
+grey rings, IMU axes, and a HUD panel of this step's inputs and 12 joint targets. Inputs are
+drawn as an ideal sensor would read them; the walker still gets its trained noise and bias
+(`SensorOverlay(show_error=True)` draws it). ILLUSTRATIVE.
+
 **Stress test.** Heavy carrier with cooled knees, 90 kg side packs, lidar walker
 (`go1_lidar_best.pt`), flat ground, 0.8 m/s, 30 walks of 20 s per level. Percent of walks
 that fall:
