@@ -596,6 +596,36 @@ Iterations 1000 and 2500 had no falls at 88 and 100 % load, but only the final w
 kept; `finetune_go1` now keeps every evaluated checkpoint (`go1_finetuned_it<N>.pt`).
 Shoves of 4 m/s and more topple every walker.
 
+## Chaos events: obstacles the carrier senses and avoids (HYPOTHETICAL, PRELIMINARY, simulation only)
+
+Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, 7 Dec 2026, run folder
+`20261207_045650_chaos`. Rebuild with `pace chaos --seeds 10 --workers 4` (figure:
+`reports/figures/chaos_carrier110.png`). Heavy carrier with cooled knees, 110 kg side packs,
+lidar walker (`go1_lidar_best.pt`), first 122 m of job A's least-cost route, 10 trips per
+point. Obstacles (`pace.sim.chaos`): boulders and crates that pop up on the route 6 m ahead,
+rocks rolling across (0.6–1.5 m/s), people walking across (0.9–1.5 m/s) and carts crossing or
+coming head-on (0.8–1.8 m/s). They do not react to the robot. A HYPOTHETICAL 8-layer 360°
+lidar sees only obstacle points (ground filtered out), with noise and dropped returns.
+
+| Mode | Obstacles hit (all densities) | Falls caused by a hit | Falls per trip at 0.5 / 1 / 2 / 4 per 10 m | Trip time at 4 per 10 m |
+|---|---|---|---|---|
+| blind (follows route) | 353 / 680 (52 %) | 129 | 1.1 / 2.6 / 4.8 / 8.0 | 186 s |
+| avoids, no motion estimate | 143 / 683 (21 %) | 65 | 0.8 / 1.6 / 2.5 / 2.8 | 191 s |
+| avoids predicted paths | 18 / 690 (2.6 %) | 5 | 0.2 / 0.3 / 0.5 / 1.1 | 202 s |
+| PACE: + load-priced bubble | 6 / 694 (0.9 %) | 1 | 0.3 / 0.1 / 0.4 / 1.2 | 219 s |
+
+No chaos: 0 falls in 10 trips, 162 s. Median closest approach per obstacle: 0.9–1.1 m
+predicted, 1.4–1.7 m PACE. Every hit left in the two predicting modes was a moving obstacle.
+
+Read: seeing obstacles is not enough; estimating where moving ones will be cuts hits from
+21 % to 2.6 %. Pricing a hit by the moving mass (110 kg load: ×2.29) widens the bubble by
+about half a meter and cuts hits a further two thirds, for 8 % more trip time in the busiest
+chaos. Falls not caused by hits (about 1 per trip at 4 per 10 m) come from the dodging
+itself. Measured before choosing the bubble: the walker's stopping distance from 0.8 m/s does
+not grow with load (0.17 m empty, 0.09 m at 110 kg, 4 walks each), and its sidestep response
+is the same at 0–110 kg; in early trials sidesteps and backing up caused most falls at 110
+kg, so the planner dodges by turning and slowing only.
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo

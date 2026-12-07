@@ -59,6 +59,7 @@ when is it cheaper than a drone?
 | Fall | Torso leaves 0.2–1.0 m above the ground under it | One definition everywhere | `sim/episode.py`, `sim/env.py` | 20 |
 | Held-out site, 95 % intervals | One site read only at the end; intervals over seeds | Turns PRELIMINARY into VERIFIED | `eval/run.py`, `configs/sites.yaml` | 61–66 |
 | Safety guards | Keep-outs, load limit, unknown tiles refused | Safety is a constraint, not a price; also the ethics mitigation | `safety/guards.py` | 58–60 |
+| Chaos events and dynamic avoidance (Fox, Burgard and Thrun 1997, dynamic window) | Obstacles turn up during a trip: boulders and crates pop up on the route, rocks, people and carts cross it. A 360° lidar sees them, a tracker estimates how each one moves, and every 0.1 s the robot tries every turn/speed command for 3 s against where the obstacles will be and picks the cheapest: meters to go + the route planner's slope price + the price of a hit × e^(−clearance/σ) | A planned route is only right for the world as mapped. The hit price grows with robot + load mass (impact energy), so a heavier robot keeps a wider safety bubble: the payload-aware part. Dodges turn and slow only: sidesteps tripped the 110 kg walker | `sim/chaos.py`, `chaos.py`, `pace chaos` | — |
 
 ## Results so far (simulation only, PRELIMINARY)
 
