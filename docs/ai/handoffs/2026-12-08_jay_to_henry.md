@@ -52,7 +52,7 @@ was stopped at iteration 627.
 uv run pace chaos --seeds 10 --workers 4                         # obstacle trials -> chaos_carrier110.png
 uv run pace chaos --load-kg 60 --densities 1,2 --modes predict,pace
 uv run pace ground --seeds 20 --workers 4                        # ground trials, with and without reflex
-uv run pace ground --after <ground_walker.pt> --only course      # compare a retrained walker
+uv run pace ground --after <ground_walker.pt> --only edge        # compare a retrained walker on edge layouts
 uv run pace run configs/experiments/go1_hl_cool_ground.yaml      # ground fine-tune (PPO)
 uv run pytest tests/sim/test_chaos.py tests/sim/test_ground.py tests/unit/test_chaos_planning.py tests/unit/test_ground_models.py
 ```
