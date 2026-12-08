@@ -218,8 +218,75 @@ def summarize(rows: list[dict]) -> list[dict]:
 
 # --- figures ---------------------------------------------------------------------------
 
-MODE_COLORS = {"before": "#9aa3b2", "before + reflex": "#6b7d99", "after": "#2f6fdf",
-               "after + reflex": "#0f3d91"}  # fmt: skip
+# adaptation levels as one blue ramp, light to dark (ordinal): grey = the walker as it was
+MODE_COLORS = {"before": "#a7adb8", "before + reflex": "#84b9f3", "after": "#257de0",
+               "after + reflex": "#0f4a96"}  # fmt: skip
+
+
+def _modes(summary) -> list[str]:
+    seen = list(dict.fromkeys(s["mode"] for s in summary))
+    return sorted(seen, key=lambda m: list(MODE_COLORS).index(m) if m in MODE_COLORS else 99)
+
+
+def headline(summary: list[dict]) -> list[dict]:
+    """Per walker and group (surface, edge, slope, all): mean fall rate, speed kept and the
+    median cost of transport over the cases."""
+    out = []
+    for m in _modes(summary):
+        for grp in ("surface", "edge", "slope", "all"):
+            xs = [s for s in summary if s["mode"] == m and grp in ("all", s["group"])]
+            out.append({"mode": m, "group": grp,
+                        "fall_rate": float(np.mean([s["fall_rate"] for s in xs])),
+                        "speed_kept": float(np.mean([s["speed_retention"] for s in xs])),
+                        "cot": float(np.median([s["cot"] for s in xs]))})  # fmt: skip
+    return out
+
+
+def plot_headline(summary: list[dict], path, title: str, note: str) -> None:
+    """Falls per group of cases (surfaces, edges, slopes, all) and the price: speed kept and
+    cost of transport, one bar per walker."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rows = headline(summary)
+    modes = _modes(summary)
+    groups = ["surface", "edge", "slope", "all"]
+    names = {"surface": "13 surfaces", "edge": "6 edge layouts", "slope": "6 slopes",
+             "all": "all 25 cases"}  # fmt: skip
+    get = {(r["mode"], r["group"]): r for r in rows}
+    ink, muted = "#1f2430", "#6b7280"
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), gridspec_kw={"width_ratios": [2, 1, 1]})
+    w = 0.8 / len(modes)
+    x = np.arange(len(groups))
+    for j, m in enumerate(modes):
+        v = [100 * get[(m, g)]["fall_rate"] for g in groups]
+        b = axes[0].bar(x + (j - (len(modes) - 1) / 2) * w, v, width=w * 0.92,
+                        color=MODE_COLORS.get(m, "#888"), label=m, zorder=2)  # fmt: skip
+        axes[0].bar_label(b, fmt="%.0f", fontsize=8, color=ink, padding=2)
+    axes[0].set_xticks(x, [names[g] for g in groups])
+    axes[0].set_ylabel("walks that fall (%)", color=ink)
+    axes[0].set_title("Falls", loc="left", color=ink)
+    axes[0].legend(fontsize=8, frameon=False, ncols=2)
+    axes[0].set_ylim(0, 100)
+    for ax, key, label, mult in ((axes[1], "speed_kept", "speed kept vs firm ground (%)", 100),
+                                 (axes[2], "cot", "cost of transport (median)", 1)):  # fmt: skip
+        v = [mult * get[(m, "all")][key] for m in modes]
+        b = ax.bar(range(len(modes)), v, color=[MODE_COLORS.get(m, "#888") for m in modes],
+                   zorder=2)  # fmt: skip
+        ax.bar_label(b, fmt="%.0f" if mult == 100 else "%.2f", fontsize=8, color=ink, padding=2)
+        ax.set_xticks(range(len(modes)), [m.replace(" + ", "\n+ ") for m in modes], fontsize=8)
+        ax.set_title(label + ", all cases", loc="left", color=ink, fontsize=10)
+    for ax in axes:
+        ax.grid(axis="y", color="#e5e7eb", zorder=0)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    fig.suptitle(title, x=0.01, ha="left", fontsize=13, color=ink)
+    fig.text(0.01, 0.01, note, fontsize=8, color=muted)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.94))
+    fig.savefig(path, dpi=160)
+    plt.close(fig)
 
 
 def plot_summary(summary: list[dict], path, title: str, note: str) -> None:
@@ -230,7 +297,7 @@ def plot_summary(summary: list[dict], path, title: str, note: str) -> None:
     import matplotlib.pyplot as plt
 
     cases_ = list(dict.fromkeys(s["case"] for s in summary))
-    modes = list(dict.fromkeys(s["mode"] for s in summary))
+    modes = _modes(summary)
     get = {(s["case"], s["mode"]): s for s in summary}
     ink, muted = "#1f2430", "#6b7280"
     fig, axes = plt.subplots(1, 3, figsize=(16, 0.36 * len(cases_) + 2.2), sharey=True)
@@ -289,7 +356,10 @@ class GroundPanel:
 
         self.case, self.seed = case, seed
         tile = ramp_tile(*(case.ramp or (0.0, 0.0)), size_m=length_m + 10.0, cell_m=0.25)
-        self.gmap = case.ground_map(seed)
+        # films use 10 cm cells (smooth blob edges); trials use 25 cm
+        fine = Case(case.name, case.group, case.layout, case.args, {"cell_m": 0.1, **case.kwargs},
+                    case.ramp)  # fmt: skip
+        self.gmap = fine.ground_map(seed)
         x0 = -tile.half_m + START_MARGIN_M
         picture = ground_image(self.gmap, tile, x0, seed=seed)
         self.env, _ = ROBOTS.get("go1_hl_cool")(
@@ -375,10 +445,10 @@ class GroundPanel:
                     xa, xb = gm.x0 + (c0 + a) * gm.cell_m, gm.x0 + (c0 + b) * gm.cell_m
                     ya, yb = gm.y0 + blk[0] * gm.cell_m, gm.y0 + (blk[-1] + 1) * gm.cell_m
                     xm, ym = 0.5 * (xa + xb), 0.5 * (ya + yb)
-                    z = self.ground_z(xm, ym) + depth / 2
+                    z = self.ground_z(xm, ym) + depth  # a thin sheet at the water's surface
                     _add(scene, mujoco.mjtGeom.mjGEOM_BOX,
-                         [0.5 * (xb - xa), 0.5 * (yb - ya), depth / 2], [xm, ym, z],
-                         (0.35, 0.52, 0.66, 0.3))  # fmt: skip
+                         [0.5 * (xb - xa), 0.5 * (yb - ya), 0.002], [xm, ym, z],
+                         (0.42, 0.58, 0.72, 0.32))  # fmt: skip
         # slipping feet and rolling stones
         vel = env.feet_vel_xy()
         for i, gid in enumerate(g.feet):
@@ -430,3 +500,66 @@ def film_ground(case: Case, policy: str, shot, out, title: str, reflex: bool = F
         return film(panel, shot, title, STATUS, out, echo=echo)
     finally:
         panel.close()
+
+
+def plot_models(path, foot_r: float = 0.0434, load_n: float = 478.0) -> None:
+    """The ground models at a glance: friction range per ground, Bekker force-sinkage curves
+    with the 110 kg carrier's standing foot load, and the Janosi friction ramp."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from pace.sim.ground import GROUNDS, bekker_force, bekker_sinkage, janosi
+
+    ink, muted, grid = "#1f2430", "#6b7280", "#e5e7eb"
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.8), gridspec_kw={"width_ratios": [1.1, 1, 1]})
+    ax = axes[0]
+    gs = sorted(GROUNDS.values(), key=lambda g: g.mu[0])
+    for i, g in enumerate(gs):
+        ax.barh(i, g.mu[1] - g.mu[0], left=g.mu[0], height=0.55, color=g.color, zorder=2,
+                edgecolor="#555", linewidth=0.4)  # fmt: skip
+    ax.set_yticks(range(len(gs)), [g.label for g in gs], fontsize=9)
+    ax.set_xlabel("Coulomb friction mu (drawn per step)", color=ink)
+    ax.set_title("How grippy", loc="left", color=ink)
+    ax.set_xlim(0, 1)
+    ax = axes[1]
+    z = np.linspace(0, 0.14, 300)
+    order = ["clay", "grass", "puddle", "sand", "mud", "snow"]
+    for name in order:
+        g = GROUNDS[name]
+        f = [bekker_force(v, foot_r, g.soil) for v in z]
+        color = g.color if sum(g.color) < 2.4 else "#8da4bd"  # snow: visible on white
+        ax.plot(100 * z, f, color=color, lw=2, label=g.label, zorder=3)
+        zs = bekker_sinkage(load_n, foot_r, g.soil)
+        ax.plot(100 * zs, load_n, "o", ms=6, color=color, mec=ink, mew=0.6, zorder=4)
+    ax.axhline(load_n, color=muted, lw=1, ls="--", zorder=1)
+    ax.text(0.3, load_n * 1.08, "standing foot, 110 kg load (478 N)", fontsize=8, color=muted)
+    ax.set_ylim(0, 2.6 * load_n)
+    ax.set_xlabel("sinkage z (cm)", color=ink)
+    ax.set_ylabel("force holding the foot (N)", color=ink)
+    ax.set_title("How deep: Bekker  F = (k_c/b + k_phi) z^n A(z)", loc="left", color=ink,
+                 fontsize=10)  # fmt: skip
+    ax.legend(fontsize=8, frameon=False, loc="upper right")
+    ax = axes[2]
+    j = np.linspace(0, 0.1, 200)
+    for name in ("gravel", "clay", "sand"):
+        g = GROUNDS[name]
+        mu = np.mean(g.mu)
+        ax.plot(100 * j, [janosi(mu, v, g.soil.shear_k_m) for v in j], color=g.color, lw=2,
+                label=f"{g.label} (K = {100 * g.soil.shear_k_m:.1f} cm)")  # fmt: skip
+    ax.set_xlabel("foot slid since touchdown j (cm)", color=ink)
+    ax.set_ylabel("friction the soil gives", color=ink)
+    ax.set_title("How it slides: Janosi  mu (1 - e^(-j/K))", loc="left", color=ink, fontsize=10)
+    ax.legend(fontsize=8, frameon=False, loc="lower right")
+    for a in axes:
+        a.grid(color=grid, zorder=0)
+        for side in ("top", "right"):
+            a.spines[side].set_visible(False)
+    fig.suptitle("Ground chaos: the contact models", x=0.01, ha="left", fontsize=13, color=ink)
+    note = (STATUS + " | grass, sand, clay from measured or published values; ice, mud, snow, "
+            "wet ground, stones are estimates")  # fmt: skip
+    fig.text(0.01, 0.01, note, fontsize=8, color=muted)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.95))
+    fig.savefig(path, dpi=160)
+    plt.close(fig)

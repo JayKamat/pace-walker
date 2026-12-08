@@ -27,7 +27,17 @@ def ground(
     import json
 
     os.environ.setdefault("MUJOCO_GL", "disable")
-    from pace.ground import LIDAR_WALKER, STATUS, Mode, cases, plot_summary, summarize, walk
+    from pace.ground import (
+        LIDAR_WALKER,
+        STATUS,
+        Mode,
+        cases,
+        plot_headline,
+        plot_models,
+        plot_summary,
+        summarize,
+        walk,
+    )
     from pace.parallel import map_jobs
     from pace.runs import finish_run, start_run
 
@@ -60,6 +70,10 @@ def ground(
     fig = run / "ground.png"
     note = f"{STATUS} | {seeds} walks of {seconds:g} s per bar, {load_kg:g} kg, 0.8 m/s command"
     plot_summary(summary, fig, f"Ground chaos: heavy carrier with {load_kg:g} kg", note)
+    head = run / "ground_headline.png"
+    plot_headline(summary, head, f"Ground chaos, {load_kg:g} kg: what adapts", note)
+    plot_models(run / "ground_models.png")
     finish_run(run, {"results": run / "results.csv", "summary": run / "summary.json",
-                     "figure": fig})  # fmt: skip
+                     "figure": fig, "headline": head,
+                     "models": run / "ground_models.png"})  # fmt: skip
     typer.echo(f"run folder: {run} (simulation only)")

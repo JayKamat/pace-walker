@@ -246,8 +246,11 @@ class GroundMap:
         sy = rng.uniform(y.min(), y.max(), n)
         w = rng.uniform(blob_m[0], blob_m[1], n)  # bigger weight: bigger blob
         types = np.where(rng.random(n) < firm_share, 0, rng.integers(1, len(ks), n))
-        d = ((x[..., None] - sx) ** 2 + (y[..., None] - sy) ** 2).astype(np.float32)
-        g.grid[:] = types[np.argmin(d / (w**2).astype(np.float32), axis=-1)]
+        w2 = (w**2).astype(np.float32)
+        for r0 in range(0, x.shape[0], 16):  # in row blocks: the full array can be large
+            xs, ys = x[r0 : r0 + 16, :, None], y[r0 : r0 + 16, :, None]
+            d = ((xs - sx) ** 2 + (ys - sy) ** 2).astype(np.float32)
+            g.grid[r0 : r0 + 16] = types[np.argmin(d / w2, axis=-1)]
         g.grid[x < start_m] = 0
         return g
 
@@ -594,8 +597,13 @@ def ground_image(gmap: GroundMap, tile, x0: float, px_per_m: float = 48.0, seed:
     c = (np.arange(n) + 0.5) / px_per_m - tile.half_m
     tx, ty = np.meshgrid(c, c)  # row = y (south first), col = x
     wx = tx - x0
-    col = ((wx - gmap.x0) / gmap.cell_m).astype(int)
-    row = ((ty - gmap.y0) / gmap.cell_m).astype(int)
+    # a gentle warp of where the picture samples the grid (at most ~0.4 cells) rounds off the
+    # grid's square steps; look only, the physics reads the grid itself
+    warp = 0.4 * gmap.cell_m
+    sx = wx + warp * _noise(rng, (n, n), tile.size_m / 0.6)
+    sy = ty + warp * _noise(rng, (n, n), tile.size_m / 0.6)
+    col = np.floor((sx - gmap.x0) / gmap.cell_m).astype(int)
+    row = np.floor((sy - gmap.y0) / gmap.cell_m).astype(int)
     inside = (row >= 0) & (row < gmap.grid.shape[0]) & (col >= 0) & (col < gmap.grid.shape[1])
     idx = np.zeros((n, n), int)
     idx[inside] = gmap.grid[row[inside], col[inside]]
@@ -612,12 +620,14 @@ def ground_image(gmap: GroundMap, tile, x0: float, px_per_m: float = 48.0, seed:
             rip = np.sin(2 * np.pi * (wx * 3.2 + 0.4 * blot))
             tex = base * (1 + 0.06 * rip[..., None] + 0.04 * fine[..., None])
         elif name in ("gravel", "loose_rock"):
-            size = 1.2 if name == "gravel" else 4.0
+            size = 1.2 if name == "gravel" else 5.0
             stones = gaussian_filter(rng.random((n, n)), size)
             stones = (stones - stones.mean()) / (stones.std() + 1e-9)
             tex = base * (1 + 0.18 * np.tanh(stones)[..., None] + 0.05 * fine[..., None])
-            if name == "loose_rock":  # dark gaps between stones
-                tex *= 1 - 0.35 * (stones < -1.0)[..., None]
+            if name == "loose_rock":  # rounded stones, lit on top, with shadowed gaps
+                lit = np.clip(stones, 0, 2) / 2
+                tex = base * (0.75 + 0.45 * lit[..., None] + 0.04 * fine[..., None])
+                tex *= 1 - 0.3 * np.clip(-stones - 0.6, 0, 1)[..., None]
         elif name in ("grass", "wet_grass", "moss"):
             streak = gaussian_filter(rng.normal(0, 1, (n, n)), (0.6, 2.5))
             tex = base * (1 + 0.25 * streak[..., None] + 0.08 * blot[..., None])
