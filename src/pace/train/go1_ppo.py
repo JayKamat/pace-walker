@@ -403,6 +403,11 @@ def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, wor
     return rows
 
 
+def _forward(rng, share: float):
+    """The job's command for ``share`` of the robots (None: Playground's random commands)."""
+    return FORWARD_EVAL if share > 0 and rng.random() < share else None
+
+
 def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, workers: int = 14,
                  steps_per_env: int = 24, loads=(0.0, 0.4), flat_share: float = 0.25,
                  patch_m: float = 20.0, max_p90_deg: float = 30.0, critic_warmup: int = 20,
@@ -414,7 +419,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  height_scan: bool = False, rocks_per_m2: float = 0.0, rocks_max_m: float = 0.15,
                  rocks_cluster: int = 0, stress: dict | None = None,
                  balance_weight: float = 0.0, ground: dict | None = None,
-                 echo=print) -> list[dict]:  # fmt: skip
+                 forward_share: float = 0.0, echo=print) -> list[dict]:  # fmt: skip
     """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
     ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
     fresh network (e.g. ``robot="anymal_c"``). ``fall_upright`` > 0 ends training episodes at
@@ -427,6 +432,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     evaluation stays clean so curves compare with earlier runs. ``ground`` (``GroundRanges``
     fields) gives every episode a random layout of ground types (``pace.sim.ground``); the
     walker is then also evaluated on the test patches covered with fixed patchworks.
+    ``forward_share`` of the robots off the routes always get the job's command (0.8 m/s
+    straight ahead) instead of Playground's random commands.
     Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
@@ -474,7 +481,7 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                           fall_upright=fall_upright, height_scan=height_scan,
                           rocks=None if flat or not rocks else {**rocks, "seed": seed + i},
                           stress=stress, balance_weight=balance_weight, seed=seed + i,
-                          ground=ground))  # fmt: skip
+                          ground=ground, command=_forward(rng, forward_share)))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
                     seed)  # fmt: skip
     rows: list[dict] = []

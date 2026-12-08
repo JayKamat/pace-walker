@@ -227,6 +227,7 @@ class Go1FinetuneConfig:
     stress: dict | None = None  # pace.sim.stress.StressRanges fields: random stress per episode
     balance_weight: float = 0.0  # reward weight on the capture-point margin (pace.sim.balance)
     ground: dict | None = None  # pace.sim.ground.GroundRanges fields: random ground per episode
+    forward_share: float = 0.0  # share of robots always commanded 0.8 m/s straight ahead
 
     def validate(self) -> None:
         # heavy-load studies may go past the project's 0-40 % range, up to twice body mass
