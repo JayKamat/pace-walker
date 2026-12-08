@@ -596,6 +596,93 @@ Iterations 1000 and 2500 had no falls at 88 and 100 % load, but only the final w
 kept; `finetune_go1` now keeps every evaluated checkpoint (`go1_finetuned_it<N>.pt`).
 Shoves of 4 m/s and more topple every walker.
 
+## Chaos events: obstacles the carrier senses and avoids (HYPOTHETICAL, PRELIMINARY, simulation only)
+
+Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, 7 Dec 2026, run folder
+`20261207_061125_chaos`. Rebuild with `pace chaos --seeds 10 --workers 4` (figure:
+`reports/figures/chaos_carrier110.png`). Heavy carrier with cooled knees, 110 kg side packs,
+lidar walker (`go1_lidar_best.pt`), first 122 m of job A's least-cost route, 10 trips per
+point. Obstacles (`pace.sim.chaos`): boulders and crates that pop up on the route 6 m ahead,
+rocks rolling across (0.6–1.5 m/s), people walking across (0.9–1.5 m/s, weaving ±13° and
+changing pace ±10 %) and carts crossing or coming head-on (0.8–1.8 m/s). They do not react
+to the robot. A HYPOTHETICAL 8-layer 360° lidar sees only obstacle points (ground filtered
+out), with noise and dropped returns. Natural looks (lumpy rocks, slatted crate, people with
+swinging limbs, hand cart) are drawn only; physics and lidar use simple shapes.
+
+| Mode | Obstacles hit (all densities) | Falls caused by a hit | Falls per trip at 0.5 / 1 / 2 / 4 per 10 m | Trip time at 4 per 10 m |
+|---|---|---|---|---|
+| blind (follows route) | 353 / 682 (52 %) | 133 | 1.0 / 2.8 / 5.0 / 7.7 | 190 s |
+| avoids, no motion estimate | 132 / 686 (19 %) | 52 | 0.9 / 1.5 / 2.5 / 2.1 | 199 s |
+| avoids predicted paths | 17 / 687 (2.5 %) | 3 | 0.2 / 0.1 / 0.5 / 1.2 | 198 s |
+| PACE: + load-priced bubble | 11 / 690 (1.6 %) | 4 | 0.3 / 0.2 / 0.6 / 2.0 | 215 s |
+
+No chaos: 0 falls in 10 trips, 162 s. Median closest approach per obstacle: 0.9–1.2 m
+predicted, 1.4–1.7 m PACE. Every hit left in the two predicting modes was a moving obstacle.
+
+Read: seeing obstacles is not enough; estimating where moving ones will be cuts hits from
+19 % to 2.5 %. Pricing a hit by the moving mass (110 kg load: ×2.29) keeps about half a meter
+more clearance: 0 hits in 132 obstacles at 0.5–1 per 10 m (prediction alone: 6), but at
+4 per 10 m it hits about as often (9 vs 7 of ~370) and falls more (2.0 vs 1.2 per trip), since
+the wider bubble forces more dodging, and the dodging itself causes falls. An earlier run with
+people walking in straight lines (`20261207_045650_chaos`) gave 0.9 % vs 2.6 %. Measured before
+choosing the bubble: the walker's stopping distance from 0.8 m/s does not grow with load
+(0.17 m empty, 0.09 m at 110 kg, 4 walks each), and its sidestep response is the same at
+0–110 kg; in early trials sidesteps and backing up caused most falls at 110 kg, so the planner
+dodges by turning and slowing only. Films: `/mnt/project-files/films/chaos_*` (showcase run
+with one of each kind: `ChaosSetup(showcase=True)`).
+
+Load sweep, predicted paths vs PACE, 1 and 2 obstacles per 10 m, 10 trips each
+(`pace chaos --load-kg 0|60 --densities 1,2 --modes predict,pace`, runs
+`20261207_171909_chaos` and `20261207_172353_chaos`; 110 kg from the run above):
+
+| Load | Median gap, predicted / PACE | Obstacles hit, predicted / PACE | Falls, predicted / PACE |
+|---|---|---|---|
+| 0 kg | 1.0 / 1.0 m | 5 / 5 of 276 | 0 / 0 |
+| 60 kg | 1.0 / 1.3 m | 7 / 2 of ~276 | 0 / 0 |
+| 110 kg | 1.0 / 1.6 m | 8 / 2 of 276 | 6 / 8 |
+
+Empty, PACE is the predicting planner (load factor 1); its gap and its lead in hits grow with
+the load. Falls at 110 kg are about the same.
+
+## Ground chaos: ice, mud, sand, gravel, loose rock and more under each foot (HYPOTHETICAL, PRELIMINARY, simulation only)
+
+Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, run folders `20261207_214016_ground`
+(walker as trained, with and without the slip reflex) and `20261207_234222_ground` (adds the
+ground-trained walker). Rebuild with `pace ground --after <walker.pt> --seeds 20 --workers 4`
+(figures: `reports/figures/ground_headline_carrier110.png`, `ground_trials_carrier110.png`,
+`ground_models.png`). Heavy carrier with cooled knees, 110 kg side packs, lidar walker
+(`go1_lidar_best.pt`), 20 walks of 20 s per bar at 0.8 m/s, heading held, sensor noise on.
+13 grounds (`pace.sim.ground`), 6 edge layouts (stripes, left/right splits, a 7-ground course,
+a patchwork) and 6 slopes. Models and math: `docs/engineering/GROUND_CHAOS.md`.
+
+| Walker | Falls: 13 surfaces / 6 edge layouts / 6 slopes / all 25 | Speed kept vs firm | Median CoT |
+|---|---|---|---|
+| as trained | 34 / 73 / 52 / 48 % | 82 % | 1.32 |
+| + slip reflex | 18 / 49 / 43 / 32 % | 62 % | 1.60 |
+| ground-trained (v1) | 32 / 81 / 41 / 46 % | 78 % | 1.58 |
+| ground-trained + reflex | 37 / 81 / 32 / 46 % | 62 % | 1.98 |
+
+Single grounds, walker as trained (falls of 20): firm, grass, wet rock, moss, clay, gravel,
+puddles 0-1; wet grass 5; sand 9; mud 17; loose rock 17; snow 19; ice 20. With the reflex:
+snow 19 → 7, mud 17 → 8, loose rock 17 → 10, sand 9 → 5, wet grass 5 → 1; ice 20 → 17.
+Mixed 7-ground course 17 → 4. Sinkage (mean in stance): clay 2.8 cm, sand 6.3, mud 5.0
+(8.5 with the reflex: slower steps sink deeper), snow 4.1.
+
+Read: the slip reflex (slow down while the feet slip, `SlipGovernor`) is the adaptation that
+works: a third fewer falls overall, half on single surfaces, at the price of a quarter of the
+speed and about a fifth more energy per meter. Ice stays out of reach for this walker at 110 kg
+(friction 0.05-0.15). Fine-tuning the walker on random ground layouts (PPO, 1,000 iterations,
+`configs/experiments/go1_hl_cool_ground.yaml`, run `20261207_221248_go1_finetune`) did not help
+overall: it held loose rock (17 → 16), wet grass (5 → 0) and the 10° wet-grass ramp (20 → 5)
+better and fell less on slopes, but fell more at ice edges and splits (edges 73 → 81 %), and
+walked slower on firm ground. A second try with job-like forward commands, less special ground
+and half the learning rate (`go1_hl_cool_ground_v2.yaml`) got worse as it trained (clean-ground
+falls 0 → 25 % on the held-out Quincy check at iteration 500) and was stopped at 627. Likely
+reason: the walker cannot tell the grounds apart (no ground input, no memory of past steps), so
+it learns one cautious gait for all of them. Next step if pursued: give it a short history of
+its own joint states, or a slip estimate as an input (adaptation module, as in RMA).
+Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
