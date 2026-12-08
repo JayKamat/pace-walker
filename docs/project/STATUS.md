@@ -644,6 +644,45 @@ Load sweep, predicted paths vs PACE, 1 and 2 obstacles per 10 m, 10 trips each
 Empty, PACE is the predicting planner (load factor 1); its gap and its lead in hits grow with
 the load. Falls at 110 kg are about the same.
 
+## Ground chaos: ice, mud, sand, gravel, loose rock and more under each foot (HYPOTHETICAL, PRELIMINARY, simulation only)
+
+Linux x86-64 cloud container, Python 3.12, MuJoCo 3.17.0, run folders `20261207_214016_ground`
+(walker as trained, with and without the slip reflex) and `20261207_234222_ground` (adds the
+ground-trained walker). Rebuild with `pace ground --after <walker.pt> --seeds 20 --workers 4`
+(figures: `reports/figures/ground_headline_carrier110.png`, `ground_trials_carrier110.png`,
+`ground_models.png`). Heavy carrier with cooled knees, 110 kg side packs, lidar walker
+(`go1_lidar_best.pt`), 20 walks of 20 s per bar at 0.8 m/s, heading held, sensor noise on.
+13 grounds (`pace.sim.ground`), 6 edge layouts (stripes, left/right splits, a 7-ground course,
+a patchwork) and 6 slopes. Models and math: `docs/engineering/GROUND_CHAOS.md`.
+
+| Walker | Falls: 13 surfaces / 6 edge layouts / 6 slopes / all 25 | Speed kept vs firm | Median CoT |
+|---|---|---|---|
+| as trained | 34 / 73 / 52 / 48 % | 82 % | 1.32 |
+| + slip reflex | 18 / 49 / 43 / 32 % | 62 % | 1.60 |
+| ground-trained (v1) | 32 / 81 / 41 / 46 % | 78 % | 1.58 |
+| ground-trained + reflex | 37 / 81 / 32 / 46 % | 62 % | 1.98 |
+
+Single grounds, walker as trained (falls of 20): firm, grass, wet rock, moss, clay, gravel,
+puddles 0-1; wet grass 5; sand 9; mud 17; loose rock 17; snow 19; ice 20. With the reflex:
+snow 19 → 7, mud 17 → 8, loose rock 17 → 10, sand 9 → 5, wet grass 5 → 1; ice 20 → 17.
+Mixed 7-ground course 17 → 4. Sinkage (mean in stance): clay 2.8 cm, sand 6.3, mud 5.0
+(8.5 with the reflex: slower steps sink deeper), snow 4.1.
+
+Read: the slip reflex (slow down while the feet slip, `SlipGovernor`) is the adaptation that
+works: a third fewer falls overall, half on single surfaces, at the price of a quarter of the
+speed and about a fifth more energy per meter. Ice stays out of reach for this walker at 110 kg
+(friction 0.05-0.15). Fine-tuning the walker on random ground layouts (PPO, 1,000 iterations,
+`configs/experiments/go1_hl_cool_ground.yaml`, run `20261207_221248_go1_finetune`) did not help
+overall: it held loose rock (17 → 16), wet grass (5 → 0) and the 10° wet-grass ramp (20 → 5)
+better and fell less on slopes, but fell more at ice edges and splits (edges 73 → 81 %), and
+walked slower on firm ground. A second try with job-like forward commands, less special ground
+and half the learning rate (`go1_hl_cool_ground_v2.yaml`) got worse as it trained (clean-ground
+falls 0 → 25 % on the held-out Quincy check at iteration 500) and was stopped at 627. Likely
+reason: the walker cannot tell the grounds apart (no ground input, no memory of past steps), so
+it learns one cautious gait for all of them. Next step if pursued: give it a short history of
+its own joint states, or a slip estimate as an input (adaptation module, as in RMA).
+Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
+
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
 
 `uv run pace run configs/experiments/terrain_walks.yaml robot=go1_rand walker=go1_ppo
