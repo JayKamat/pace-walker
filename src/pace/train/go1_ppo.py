@@ -93,7 +93,8 @@ def make_env(spec: dict) -> Go1Env:
                   max_steps=spec.get("max_steps", 1000),
                   visual=spec.get("visual", False),
                   fall_upright=spec.get("fall_upright", 0.0),
-                  height_scan=spec.get("height_scan", False))  # fmt: skip
+                  height_scan=spec.get("height_scan", False),
+                  **({"slip_obs": True} if spec.get("slip_obs") else {}))  # fmt: skip
     if spec.get("ground") is not None or spec.get("ground_map_seed") is not None:
         # ground chaos: each foot gets the ground it stands on (ice, mud, sand, ...): a fresh
         # random layout every episode in training, a fixed patchwork per test patch
@@ -107,6 +108,10 @@ def make_env(spec: dict) -> Go1Env:
             ranges = GroundRanges(**{k: tuple(v) if isinstance(v, list) else v
                                      for k, v in spec["ground"].items()})  # fmt: skip
             env = GroundEnv(env, ranges=ranges, seed=int(spec.get("seed", 0)))
+    if spec.get("reflex") is not None:  # the slip reflex in the loop (pace.sim.ground)
+        from pace.sim.ground import ReflexEnv
+
+        env = ReflexEnv(env, **spec["reflex"])
     if spec.get("stress") is not None or spec.get("balance_weight"):
         # balance training: a new random stress every episode and a capture-point reward term
         from pace.sim.stress import StressedEnv, StressRanges
@@ -378,7 +383,8 @@ def _eval_job(job):
 
 def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, workers: int = 8,
              robot: str = "go1", payload_layout: str = "top", height_scan: bool = False,
-             rocks: dict | None = None, ground: bool = False):  # fmt: skip
+             rocks: dict | None = None, ground: bool = False, slip_obs: bool = False,
+             reflex: dict | None = None):  # fmt: skip
     """Walk forward at 0.8 m/s from the west edge of each eval patch at each load (clean
     sensors, no randomisation); one row per load: share fallen, mean distance and speed.
     ``ground``: each patch also gets a fixed random patchwork of ground types."""
@@ -390,7 +396,8 @@ def evaluate(ckpt, window, patches, loads, size_m: float, steps: int = 1000, wor
                              randomize=False, noise=False, random_yaw=False, start="west",
                              max_steps=steps, height_scan=height_scan,
                              rocks=None if not rocks else {**rocks, "seed": 7000 + i},
-                             ground_map_seed=9000 + i if ground else None), i, steps)
+                             ground_map_seed=9000 + i if ground else None,
+                             slip_obs=slip_obs, reflex=reflex), i, steps)
             for x in loads for i, p in enumerate(patches)]  # fmt: skip
     res = map_jobs(_eval_job, jobs, workers)
     rows = []
@@ -419,7 +426,9 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                  height_scan: bool = False, rocks_per_m2: float = 0.0, rocks_max_m: float = 0.15,
                  rocks_cluster: int = 0, stress: dict | None = None,
                  balance_weight: float = 0.0, ground: dict | None = None,
-                 forward_share: float = 0.0, echo=print) -> list[dict]:  # fmt: skip
+                 forward_share: float = 0.0, slip_obs: bool = False,
+                 reflex: dict | None = None, resume: str = "",
+                 echo=print) -> list[dict]:  # fmt: skip
     """PPO training of a walking policy on patches of the lidar ``window`` (``.npz``, see
     ``quincy_tiles``). ``init`` is Playground's Go1 policy, a ``.pt``, or ``scratch`` for a
     fresh network (e.g. ``robot="anymal_c"``). ``fall_upright`` > 0 ends training episodes at
@@ -433,7 +442,11 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     fields) gives every episode a random layout of ground types (``pace.sim.ground``); the
     walker is then also evaluated on the test patches covered with fixed patchworks.
     ``forward_share`` of the robots off the routes always get the job's command (0.8 m/s
-    straight ahead) instead of Playground's random commands.
+    straight ahead) instead of Playground's random commands. ``slip_obs`` gives the walker
+    ``SLIP_N`` more inputs (each foot's slip in stance, a widened walker's new weights start
+    at zero); ``reflex`` (``SlipGovernor`` fields) runs the slip reflex in the loop, in
+    training and evaluation. ``resume`` is an rsl_rl ``model_<n>.pt`` of an interrupted run with
+    the same settings: training continues from it (weights, optimizer, iteration count).
     Writes ``curve.csv`` (evaluations),
     ``go1_finetuned.pt`` (the walker) and rsl_rl's own logs into ``out_dir``."""
     import torch
@@ -452,11 +465,13 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
         critic_warmup = 0
     else:
         pretrained = load_actor(init)  # the starting actor ("pretrained" or a fine-tuned .pt)
-    if height_scan and pretrained.obs_mean.shape[0] == 48:
-        from pace.sim.go1 import SCAN_N
+    from pace.sim.go1 import SCAN_N, SLIP_N
+
+    want = 48 + (SCAN_N if height_scan else 0) + (SLIP_N if slip_obs else 0)
+    if pretrained.obs_mean.shape[0] < want:  # new inputs start with zero weights
         from pace.train.go1_policy import widen_actor
 
-        pretrained = widen_actor(pretrained, SCAN_N)
+        pretrained = widen_actor(pretrained, want - pretrained.obs_mean.shape[0])
     rocks = (dict(per_m2=rocks_per_m2, max_height_m=rocks_max_m, cluster=rocks_cluster)
              if rocks_per_m2 > 0 else None)  # fmt: skip
     rng = np.random.default_rng(seed)
@@ -471,7 +486,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                               randomize=True, noise=True, random_yaw=False, start="west",
                               max_steps=1000, fall_upright=fall_upright,
                               height_scan=height_scan, stress=stress, ground=ground,
-                              balance_weight=balance_weight, seed=seed + i))  # fmt: skip
+                              balance_weight=balance_weight, seed=seed + i,
+                              slip_obs=slip_obs, reflex=reflex))  # fmt: skip
             continue
         flat = u < route_share + flat_share * (1 - route_share)
         specs.append(dict(robot=robot, payload_layout=payload_layout, window=str(window),
@@ -481,7 +497,8 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
                           fall_upright=fall_upright, height_scan=height_scan,
                           rocks=None if flat or not rocks else {**rocks, "seed": seed + i},
                           stress=stress, balance_weight=balance_weight, seed=seed + i,
-                          ground=ground, command=_forward(rng, forward_share)))  # fmt: skip
+                          ground=ground, command=_forward(rng, forward_share),
+                          slip_obs=slip_obs, reflex=reflex))  # fmt: skip
     env = Go1VecEnv(specs, workers, pretrained.obs_mean.numpy(), pretrained.obs_inv_std.numpy(),
                     seed)  # fmt: skip
     rows: list[dict] = []
@@ -493,11 +510,12 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     def record(it: int, ckpt: Path):
         evals = evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers,
                          robot=robot, payload_layout=payload_layout, height_scan=height_scan,
-                         rocks=rocks)  # fmt: skip
+                         rocks=rocks, slip_obs=slip_obs, reflex=reflex)  # fmt: skip
         if ground is not None:
             evals += evaluate(ckpt, window, eval_set, eval_loads, patch_m, workers=workers,
                               robot=robot, payload_layout=payload_layout,
-                              height_scan=height_scan, rocks=rocks, ground=True)  # fmt: skip
+                              height_scan=height_scan, rocks=rocks, ground=True,
+                              slip_obs=slip_obs, reflex=reflex)  # fmt: skip
         new = [{"iteration": it, "env_steps": it * num_envs * steps_per_env, **r,
                 "wall_s": round(time.perf_counter() - t0, 1)} for r in evals]  # fmt: skip
         rows.extend(new)
@@ -511,7 +529,9 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
     try:
         from pace.train.go1_policy import save_actor
 
-        record(0, save_actor(pretrained, out_dir / "pretrained.pt", source=init))
+        pre = save_actor(pretrained, out_dir / "pretrained.pt", source=init)
+        if not resume:
+            record(0, pre)
         runner = OnPolicyRunner(
             env,
             ppo_config(steps_per_env, entropy, lr, init_std, actor_norm=scratch),
@@ -521,15 +541,19 @@ def finetune_go1(out_dir, window, iterations: int = 500, num_envs: int = 128, wo
         actor = runner.alg.actor if hasattr(runner.alg, "actor") else runner.alg.get_policy()
         if not scratch:
             load_pretrained_into(actor, pretrained)
+        done = 0
+        if resume:  # continue an interrupted run where its last rsl_rl checkpoint left off
+            runner.load(resume)
+            done = runner.current_learning_iteration - critic_warmup
+            critic_warmup = 0
         if critic_warmup:  # train the fresh critic alone first
             for p in actor.parameters():
                 p.requires_grad_(False)
             runner.learn(critic_warmup)
             for p in actor.parameters():
                 p.requires_grad_(True)
-        done = 0
         while done < iterations:
-            n = min(eval_every, iterations - done)
+            n = min(eval_every - done % eval_every, iterations - done)
             runner.learn(n)
             done += n
             ckpt = export_actor(actor, pretrained, out_dir / "go1_finetuned.pt",

@@ -531,17 +531,30 @@ class GroundEnv:
 
 @dataclass
 class SlipGovernor:
-    """Slows the walk while the feet slip. Slip is measured the way the robot could: the
-    speed of each foot in stance (leg kinematics + IMU), relative to the body's speed,
-    low-passed over ``tau_s``:  ``s = mean_stance |v_foot| / max(|v_body|, v_min)``. The
-    forward command is scaled by ``1 - gain x max(0, s - s_ok)``, never below ``floor``, and
-    turning is scaled the same way. It speeds back up as the slip settles."""
+    """Slows the walk while the ground lets go. Three signals the robot could measure:
+
+    * **slip**: the speed of the feet in stance (leg kinematics + IMU) relative to the body,
+      low-passed over ``tau_s``:  ``s = mean_stance |v_foot| / max(|v_body|, v_min)``;
+    * **sinkage** (``sink_gain`` > 0): how far the feet in stance are below the ground the
+      lidar saw there (kinematics vs height scan; here read from the simulator, an ideal
+      estimate);
+    * **balance** (``margin_gain`` > 0): the capture-point margin (``pace.sim.balance``).
+
+    The speed factor is ``1 - gain max(0, s - s_ok) - sink_gain max(0, z - sink_ok)
+    - margin_gain max(0, m_ok - m)``, never below ``floor``. It drops at once and recovers at
+    most ``1 / release_s`` per second (fast attack, slow release), so the walker does not
+    speed up the moment one good step lands."""
 
     s_ok: float = 0.15
     gain: float = 1.5
     floor: float = 0.4
     tau_s: float = 0.4
     v_min: float = 0.3
+    sink_gain: float = 0.0  # per m of sinkage past sink_ok
+    sink_ok: float = 0.02
+    margin_gain: float = 0.0  # per m of capture-point margin below m_ok
+    m_ok: float = 0.05
+    release_s: float = 0.0  # 0: recover at once
     s: float = 0.0
     factor: float = 1.0
 
@@ -554,11 +567,52 @@ class SlipGovernor:
             raw = float(v_feet / v_body)
             a = dt / (self.tau_s + dt)
             self.s += a * (raw - self.s)
-        self.factor = float(np.clip(1.0 - self.gain * max(0.0, self.s - self.s_ok), self.floor, 1))
+        want = 1.0 - self.gain * max(0.0, self.s - self.s_ok)
+        if self.sink_gain and hasattr(env, "fs"):
+            sunk = [f.buried_m for f in env.fs if f.contact]
+            if sunk:
+                want -= self.sink_gain * max(0.0, float(np.mean(sunk)) - self.sink_ok)
+        if self.margin_gain:
+            from pace.sim.balance import measure
+
+            margin = measure(base).capture_margin_m
+            want -= self.margin_gain * max(0.0, self.m_ok - margin)
+        want = float(np.clip(want, self.floor, 1.0))
+        if self.release_s > 0 and want > self.factor:
+            want = min(want, self.factor + dt / self.release_s)
+        self.factor = want
         return self.factor
 
     def reset(self) -> None:
         self.s, self.factor = 0.0, 1.0
+
+
+class ReflexEnv:
+    """Wraps an env and runs a ``SlipGovernor`` on it every control step: the walker's
+    command is scaled by the reflex's factor (``Go1Env.speed_scale``), so a walker trained
+    inside it learns to work with the reflex (training: the reflex in the loop)."""
+
+    def __init__(self, env, **reflex):
+        self.env = env
+        self.base = getattr(env, "base", None) or getattr(env, "env", env)
+        while hasattr(self.base, "env") and not hasattr(self.base, "speed_scale"):
+            self.base = self.base.env
+        self.gov = SlipGovernor(**reflex)
+
+    def __getattr__(self, name):
+        return getattr(self.env, name)
+
+    def reset(self, *, seed=None, options=None):
+        out = self.env.reset(seed=seed, options=options)
+        self.gov.reset()
+        return out
+
+    def step(self, action):
+        self.base.speed_scale = self.gov.update(self.env, float(self.base.dt))
+        return self.env.step(action)
+
+    def observation(self):
+        return self.env.observation()
 
 
 def ramp_tile(deg: float, cross_deg: float = 0.0, size_m: float = 24.0, cell_m: float = 0.1):

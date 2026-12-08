@@ -71,9 +71,13 @@ def cases() -> list[Case]:
 
 @dataclass(frozen=True)
 class Mode:
+    """A walker: ``policy`` (.pt), with the slip reflex if ``governor`` (``reflex`` = its
+    ``SlipGovernor`` settings; empty = the defaults)."""
+
     name: str
     policy: str
     governor: bool = False
+    reflex: tuple = ()  # (field, value) pairs for SlipGovernor
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -110,6 +114,14 @@ def recovery_times(t, vx, ground, window_s: float = 1.0, frac: float = 0.8) -> l
     return out
 
 
+def senses_slip(policy: str) -> bool:
+    """True if the walker ``policy`` takes the slip inputs (``pace.sim.go1.SLIP_N``)."""
+    from pace.sim.go1 import SCAN_N, SLIP_N
+    from pace.train.go1_policy import load_actor
+
+    return int(load_actor(policy).obs_mean.shape[0]) == 48 + SCAN_N + SLIP_N
+
+
 def walk(job: tuple) -> dict:
     """One walk: ``job = (case, mode, payload_kg, seed, seconds)``. Forward at 0.8 m/s
     (scaled by the slip reflex in governor modes) holding the heading."""
@@ -129,10 +141,11 @@ def walk(job: tuple) -> dict:
     env, _ = ROBOTS.get("go1_hl_cool")(load_frac=payload_kg / CARRIER_KG, visual=False,
                                        noise=True, command=(SPEED, 0.0, 0.0), height_scan=True,
                                        terrain=terrain, start="west", payload_layout="panniers",
-                                       max_steps=10**9)  # fmt: skip
+                                       max_steps=10**9,
+                                       slip_obs=senses_slip(mode.policy))  # fmt: skip
     genv = GroundEnv(env, case.ground_map(seed), seed=seed)
     walker = WALKERS.get("go1_ppo")(env, mode.policy)
-    gov = SlipGovernor() if mode.governor else None
+    gov = SlipGovernor(**dict(mode.reflex)) if mode.governor else None
     genv.reset(seed=seed)
     n = int(seconds / env.dt)
     total_kg = float(env.model.body_mass.sum())
@@ -365,11 +378,12 @@ class GroundPanel:
         self.env, _ = ROBOTS.get("go1_hl_cool")(
             payload_kg / CARRIER_KG, terrain=tile, start="west", max_steps=10**9,
             payload_layout="panniers", noise=True, height_scan=True, cinematic=cinematic,
-            floor_picture=picture, command=(SPEED, 0.0, 0.0),
+            floor_picture=picture, command=(SPEED, 0.0, 0.0), slip_obs=senses_slip(policy),
         )  # fmt: skip
         self.genv = GroundEnv(self.env, self.gmap, seed=seed)
         self.walker = WALKERS.get("go1_ppo")(self.env, policy)
-        self.gov = SlipGovernor() if reflex else None
+        self.gov = SlipGovernor(**dict(reflex)) if isinstance(reflex, (tuple, dict)) else (
+            SlipGovernor() if reflex else None)  # fmt: skip
         self.model, self.data = self.env.model, self.env.data
         self.dt = float(self.env.dt)
         self.track = self.env.trunk

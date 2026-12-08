@@ -138,7 +138,7 @@ Per walk (20 s, 0.8 m/s, heading held, sensor noise on), per case and walker (20
 110 kg, 20 walks of 20 s per case, 25 cases. Falls over all cases: walker as trained 48 %,
 with the slip reflex 32 % (surfaces 34 → 18 %, edges 73 → 49 %), at 62 % of its firm-ground
 speed instead of 82 % and a median cost of transport of 1.60 instead of 1.32. Training on
-random ground (domain randomisation, two tries) did not lower falls overall (46 %). Full table,
+random ground (domain randomisation, three tries; the third with per-foot slip inputs and the reflex in the training loop) did not beat the reflex on the original walker (30 % vs 37-51 %, 10 seeds). Full table,
 run folders and the reading: `docs/project/STATUS.md`, section "Ground chaos". Figures:
 `reports/figures/ground_headline_carrier110.png`, `ground_trials_carrier110.png`,
 `ground_models.png`.

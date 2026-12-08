@@ -182,6 +182,9 @@ PAYLOAD_LAYOUTS = {
 # height above each point minus its standing height (m / scale), clipped to +-SCAN_CLIP.
 SCAN_X, SCAN_Y = np.linspace(-0.4, 0.8, 7), np.linspace(-0.3, 0.3, 5)
 SCAN_N, SCAN_CLIP, SCAN_EVERY = SCAN_X.size * SCAN_Y.size, 1.0, 5  # 35 points, 10 Hz
+# slip sense (proprioception): per foot, how fast it slides while in stance (leg kinematics +
+# IMU), low-passed over SLIP_TAU_S, in m/s / robot scale; appended after the scan
+SLIP_N, SLIP_TAU_S = 4, 0.2
 # scan noise (training, HYPOTHETICAL lidar): per-point noise, per-episode bias, dropped points,
 # and occluded chunks (a block of points missing for 0.2-1 s, as behind a rock)
 SCAN_NOISE_M, SCAN_BIAS_M, SCAN_DROP, SCAN_CHUNK_P = 0.03, 0.05, 0.05, 0.02
@@ -355,9 +358,13 @@ class Go1Env(gym.Env):
                  thermal_tau_s: float = 30.0, payload_layout: str = "top",
                  fall_upright: float = 0.0, height_scan: bool = False,
                  scan_noise: bool | None = None, cinematic: bool = False,
-                 chaos: bool = False, floor_picture: np.ndarray | None = None):  # fmt: skip
+                 chaos: bool = False, floor_picture: np.ndarray | None = None,
+                 slip_obs: bool = False):  # fmt: skip
         import mujoco
 
+        self.slip_obs = bool(slip_obs)  # the walker also feels its feet slip (SLIP_N inputs)
+        self._slip = np.zeros(SLIP_N)
+        self.speed_scale = 1.0  # a reflex may scale the command (pace.sim.ground.ReflexEnv)
         self.floor_picture = floor_picture  # paints the terrain (look only, pace.sim.ground)
         self.substep_hook = None  # called before every physics step (pace.sim.ground)
         self.chaos = bool(chaos)  # obstacle slots for chaos runs (pace.sim.chaos)
@@ -430,7 +437,7 @@ class Go1Env(gym.Env):
             b = self.payload_id
             self._pod_inertia_per_kg = m.body_inertia[b] / m.body_mass[b]  # box: inertia ∝ mass
         self.action_space = gym.spaces.Box(-1.0, 1.0, (m.nu,), np.float32)
-        n_obs = 48 + (SCAN_N if self.height_scan else 0)
+        n_obs = 48 + (SCAN_N if self.height_scan else 0) + (SLIP_N if self.slip_obs else 0)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (n_obs,), np.float32)
         self.command = np.zeros(3)
         self.last_act = np.zeros(m.nu)
@@ -468,8 +475,9 @@ class Go1Env(gym.Env):
             n(self.sensor("local_linvel"), NOISE["linvel"]), n(self.sensor("gyro"), NOISE["gyro"]),
             n(self.gravity(), NOISE["gravity"]),
             n(d.qpos[self.qj], NOISE["joint_pos"]) - self.default_pose,
-            n(d.qvel[self.vj], NOISE["joint_vel"]), self.last_act, self.command,
+            n(d.qvel[self.vj], NOISE["joint_vel"]), self.last_act, self.command * self.speed_scale,
             *([self._scan] if self.height_scan else []),
+            *([n(self._slip, 0.05)] if self.slip_obs else []),
         ]).astype(np.float32)  # fmt: skip
 
     def scan_points(self) -> np.ndarray:
@@ -577,6 +585,8 @@ class Go1Env(gym.Env):
         self.air_time, self.swing_peak = np.zeros(4), np.zeros(4)
         self.last_contact = np.zeros(4, dtype=bool)
         self.steps = 0
+        self._slip[:] = 0.0
+        self.speed_scale = 1.0
         if self.height_scan:
             rng = self.np_random
             self._scan_bias = rng.uniform(-SCAN_BIAS_M, SCAN_BIAS_M) if self.scan_noise else 0.0
@@ -653,6 +663,9 @@ class Go1Env(gym.Env):
             self._update_scan()
         contact = self.contacts()
         first_contact = (self.air_time > 0) & (contact | self.last_contact)
+        if self.slip_obs:  # stance-foot speed, low-passed (0 for a foot in the air)
+            v = np.linalg.norm(self.feet_vel_xy(), axis=1) * contact / self.scale
+            self._slip += CTRL_DT / (SLIP_TAU_S + CTRL_DT) * (v - self._slip)
         self.air_time += CTRL_DT
         feet = self.feet_pos()
         feet_z = feet[:, 2] - np.array([self.ground_z(*p[:2]) for p in feet])
@@ -682,7 +695,7 @@ class Go1Env(gym.Env):
         return abs(x) > lim or abs(float(self.data.qpos[1])) > lim
 
     def _rewards(self, act, contact, first_contact, feet_z, done) -> dict:
-        d, cmd = self.data, self.command
+        d, cmd = self.data, self.command * self.speed_scale
         moving = float(np.linalg.norm(cmd) > 0.01)
         q = d.qpos[self.qj]
         lin, gyro = self.sensor("local_linvel"), self.sensor("gyro")

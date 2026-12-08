@@ -681,6 +681,13 @@ falls 0 → 25 % on the held-out Quincy check at iteration 500) and was stopped 
 reason: the walker cannot tell the grounds apart (no ground input, no memory of past steps), so
 it learns one cautious gait for all of them. Next step if pursued: give it a short history of
 its own joint states, or a slip estimate as an input (adaptation module, as in RMA).
+Third try (`go1_hl_cool_ground_v3.yaml`, runs `20261208_212843`, `_224712`, `_231436`
+go1_finetune, resumed twice with `resume=` after machine restarts): 4 slip inputs (each foot's
+stance slip speed), the slip reflex in the training loop, capture-point reward. Scored with the
+reflex on, 25 cases × 10 seeds at 110 kg: walker + reflex 30 %, v3 at iteration 250 / 500 /
+750 / 1000: 51 / 37 / 41 / 42 %. Iteration 500 fell less on slopes (48 → 32 %) but more at
+edges (35 → 55 %). Not swapped in; the reflex on the original walker stays the best fall
+protection on these grounds.
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
