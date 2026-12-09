@@ -711,6 +711,18 @@ Crossing 20 fresh random fields (seeds 20-39; tuned on 10-19): falls per crossin
 finds bad ground too late and turns more); crossings without a fall 10 / 65 / 60 / 30 %; time
 79 / 71 / 71 / 87 s; energy 80 / 66 / 67 / 85 kJ. Time on ice, snow, mud, loose rock or sand:
 41 / 9 / 9 / 16 %.
+Prior-scan route, tuned for zero falls (SIMULATION ONLY, PRELIMINARY, 20 fresh fields, seeds
+40-59, tuned on 10-19). Old route (classifier v1, estimate reflex): falls per crossing 1.20,
+clean 45 %, 76 s, 69 kJ. New defaults (classifier v2, 3 looks per block in the scan, any ground
+with a fall hazard above 0.01 per m kept out (+200 s/m), route may stray 7.5 m, no slip reflex
+on a planned route): 1.10, 55 %, 49 s, 62 kJ. Most remaining falls come with the knee motors
+near their heat limit: at 110 kg the knee runs at about 93 % of rated torque on firm ground
+(90 kg 85 %, 70 kg 76 %), and standing still does not cool it. What-if with knee/hip rated
+torque x1.15 (better cooling, `RATED_SCALE`): 0.35 falls, 70 % clean, 48 s, 58 kJ (x1.3 and
+x1.5 the same). 100 kg with today's motors: 0.80. The 7 falls left at x1.15 are on mud, snow
+or gravel the map knew about (no way round, or a cut corner), all while turning at the cap.
+Camera classifier v2 (width 32, 48 training fields, 14 epochs): 90.6 % on 6 unseen fields
+(v1 80 %); weakest clay 74 % (taken for mud, the safe direction).
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)

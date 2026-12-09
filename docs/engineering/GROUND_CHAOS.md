@@ -189,7 +189,20 @@ the reflex (49 % vs 30 %, 10 seeds), so the fine-tuning, not missing information
 fails. The estimate-driven reflex on the original walker, 20 fresh seeds per case: falls
 30.4 → 27.0 %, edges 41 → 30 %, at 0.37 instead of 0.45 m/s. Terrain-aware routes on 20 random mixed fields (34 × 16 m, 30 % firm, crossing 28 m,
 110 kg): falls per crossing straight 3.05, prior-scan route 1.05, prior scan + live camera 1.2,
-live camera alone 3.4; crossings without a fall 10 % / 65 % / 60 % / 30 %. Full table,
+live camera alone 3.4; crossings without a fall 10 % / 65 % / 60 % / 30 %.
+Prior-scan route, tuned for zero falls (SIMULATION ONLY, PRELIMINARY, 20 fresh fields, seeds
+40-59, tuned on 10-19). Old route (classifier v1, estimate reflex): falls per crossing 1.20,
+clean 45 %, 76 s, 69 kJ. New defaults (classifier v2, 3 looks per block in the scan, any ground
+with a fall hazard above 0.01 per m kept out (+200 s/m), route may stray 7.5 m, no slip reflex
+on a planned route): 1.10, 55 %, 49 s, 62 kJ. Most remaining falls come with the knee motors
+near their heat limit: at 110 kg the knee runs at about 93 % of rated torque on firm ground
+(90 kg 85 %, 70 kg 76 %), and standing still does not cool it. What-if with knee/hip rated
+torque x1.15 (better cooling, `RATED_SCALE`): 0.35 falls, 70 % clean, 48 s, 58 kJ (x1.3 and
+x1.5 the same). 100 kg with today's motors: 0.80. The 7 falls left at x1.15 are on mud, snow
+or gravel the map knew about (no way round, or a cut corner), all while turning at the cap.
+Camera classifier v2 (width 32, 48 training fields, 14 epochs): 90.6 % on 6 unseen fields
+(v1 80 %); weakest clay 74 % (taken for mud, the safe direction).
+ Full table,
 run folders and the reading: `docs/project/STATUS.md`, section "Ground chaos". Figures:
 `reports/figures/ground_headline_carrier110.png`, `ground_trials_carrier110.png`,
 `ground_models.png`.

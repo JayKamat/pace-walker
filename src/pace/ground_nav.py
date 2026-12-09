@@ -43,6 +43,21 @@ REPLAN_S = 1.0
 FELT_COST = 15.0  # s/m where the feet felt slippery or soft ground (about sand's cost)
 SWITCH = 0.85  # take a new route only if it costs less than this share of the current one
 TURN_MAX = 0.4  # rad/s: sharp turns tip the loaded carrier
+PAYLOAD_KG = 110.0  # trials' payload
+RATED_SCALE = 1.0  # what-if: knee/hip rated torque x this (better motor cooling)
+KEEP_OUT_FALLS_PER_M = 0.01  # grounds above this fall hazard (per m) are kept out of ...
+KEEP_OUT_S = 200.0  # ... by adding this cost (s/m): crossed only if there is no other way
+SOFT_TURN_COST, SOFT_TURN_MAX = 1e9, 0.4  # on ground costing more than this (s/m), turn gently
+SCAN_VIEWS = 3  # looks per block in the prior scan
+FEEL_REPLAN = False  # prior scan: re-plan when the feet find bad ground the scan missed
+Y_LIM = 7.5  # m: how far the route may stray from the centre line
+REFLEX = None  # SlipGovernor settings; None = ADAPT_REFLEX walking straight, off on planned
+# routes (slowing on a route the map already priced made more turning falls and cost 30 s)
+REFLEX_OFF = (("gain", 0.0), ("floor", 1.0))
+HEAT_SLOW, HEAT_STOP, HEAT_GO = 1.0, 2.0, 0.0  # heat guard (share of rated torque): slow from
+# HEAT_SLOW (to half speed and half turn rate at HEAT_STOP), stand still above HEAT_STOP until
+# back under HEAT_GO. Defaults: off
+R_MIN = 0.0  # m: smallest turn radius (yaw rate <= speed / R_MIN); 0 = no limit
 FIELD = dict(length_m=34.0, width_m=16.0, x0=-3.0)  # the test field (world meters)
 GOAL_X = 28.0
 ROBOT_HALF_W = 0.5  # inflate costs this far either side (the carrier is ~0.6 m wide)
@@ -74,8 +89,13 @@ def terrain_table(rows: list[dict], mode: str, c_fall_s: float = C_FALL_S) -> di
     return out
 
 
-def load_table(path=TABLE_FILE) -> dict:
-    return json.loads(Path(path).read_text())["grounds"]
+def load_table(path=TABLE_FILE, c_fall_s: float | None = None) -> dict:
+    """The terrain table; ``c_fall_s`` re-prices a fall (seconds) in every ground's cost."""
+    t = json.loads(Path(path).read_text())["grounds"]
+    if c_fall_s is not None:
+        for v in t.values():
+            v["cost_s_per_m"] = 1.0 / max(v["speed_mps"], 0.05) + c_fall_s * v["falls_per_m"]
+    return t
 
 
 # --- camera ground classifier ---------------------------------------------------------------
@@ -134,9 +154,16 @@ class Picture:
         return np.clip(p, 0, 1).astype(np.float32)
 
 
-def classifier_net(n_out: int):
+def classifier_net(n_out: int, width: int = 16):
+    """Three conv blocks (``width``, 2x, 2x channels), global average pool, linear."""
     nn = __import__("torch").nn
+    w = width
     return nn.Sequential(
+        nn.Conv2d(3, w, 3, padding=1), nn.BatchNorm2d(w), nn.ReLU(), nn.MaxPool2d(2),
+        nn.Conv2d(w, 2 * w, 3, padding=1), nn.BatchNorm2d(2 * w), nn.ReLU(), nn.MaxPool2d(2),
+        nn.Conv2d(2 * w, 2 * w, 3, padding=1), nn.BatchNorm2d(2 * w), nn.ReLU(),
+        nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(2 * w, n_out),
+    ) if w != 16 else nn.Sequential(
         nn.Conv2d(3, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
         nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
         nn.Conv2d(32, 32, 3, padding=1), nn.ReLU(), nn.AdaptiveAvgPool2d(1),
@@ -162,7 +189,7 @@ def _patches(job):
 
 
 def train_classifier(train_seeds, test_seeds, per_field: int = 1500, epochs: int = 8,
-                     workers: int = 4, echo=print) -> dict:  # fmt: skip
+                     workers: int = 4, width: int = 16, echo=print) -> dict:  # fmt: skip
     """Trains the ground classifier; returns weights, accuracy and the confusion matrix."""
     import torch
 
@@ -177,9 +204,11 @@ def train_classifier(train_seeds, test_seeds, per_field: int = 1500, epochs: int
     xt = torch.as_tensor(np.concatenate([d[0] for d in data[k:]])).permute(0, 3, 1, 2)
     yt = np.concatenate([d[1] for d in data[k:]])
     torch.manual_seed(0)
-    net = classifier_net(len(KINDS))
+    net = classifier_net(len(KINDS), width)
     opt = torch.optim.Adam(net.parameters(), lr=2e-3)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs)
     for ep in range(epochs):
+        net.train()
         perm = torch.randperm(len(x))
         for i in range(0, len(x), 256):
             b = perm[i : i + 256]
@@ -187,12 +216,16 @@ def train_classifier(train_seeds, test_seeds, per_field: int = 1500, epochs: int
             opt.zero_grad()
             loss.backward()
             opt.step()
+        sched.step()
+        net.eval()
         with torch.no_grad():
-            pred = net(xt).argmax(1).numpy()
+            pred = torch.cat([net(xt[i : i + 2048]) for i in range(0, len(xt), 2048)])
+            pred = pred.argmax(1).numpy()
         echo(f"epoch {ep + 1}: test accuracy {100 * np.mean(pred == yt):.1f} %")
     conf = np.zeros((len(KINDS), len(KINDS)), int)
     np.add.at(conf, (yt, pred), 1)
-    return {"net": net.state_dict(), "kinds": KINDS, "accuracy": float(np.mean(pred == yt)),
+    return {"net": net.state_dict(), "kinds": KINDS, "width": width,
+            "accuracy": float(np.mean(pred == yt)),
             "confusion": conf.tolist(), "n_train": len(x), "n_test": len(yt)}  # fmt: skip
 
 
@@ -202,7 +235,7 @@ class Classifier:
 
         d = torch.load(path, weights_only=False)
         self.kinds = tuple(d["kinds"])
-        self.net = classifier_net(len(self.kinds))
+        self.net = classifier_net(len(self.kinds), int(d.get("width", 16)))
         self.net.load_state_dict(d["net"])
         self.net.eval()
 
@@ -234,6 +267,9 @@ class Knowledge:
         self.votes = np.zeros((*gmap.grid.shape, len(KINDS)), np.float32)  # summed sightings
         self.felt = np.zeros(gmap.grid.shape)  # extra cost where the feet felt bad ground
         self.cost_of = np.array([costs.get(k, {}).get("cost_s_per_m", np.nan) for k in KINDS])
+        risky = np.array([costs.get(k, {}).get("falls_per_m", 0.0) > KEEP_OUT_FALLS_PER_M
+                          for k in KINDS])  # fmt: skip
+        self.cost_of = self.cost_of + KEEP_OUT_S * risky
         known = self.cost_of[np.isfinite(self.cost_of)]
         self.unknown_cost = float(np.median(known))  # unseen ground: priced like a typical one
         self.cost_of[~np.isfinite(self.cost_of)] = float(known.max())
@@ -246,8 +282,15 @@ class Knowledge:
             if 0 <= r < self.kind.shape[0] and 0 <= c < self.kind.shape[1]:
                 self.kind[r, c] = k
 
-    def scan_all(self, pic: Picture, clf: Classifier, rng, block_m: float = 0.5) -> None:
-        """Prior scan: classify the whole field once, one patch per ``block_m`` square."""
+    def scan_all(self, pic: Picture, clf: Classifier, rng, block_m: float = 0.5,
+                 views: int = 1) -> None:  # fmt: skip
+        """Prior scan: classify the whole field once, one patch per ``block_m`` square, each
+        seen ``views`` times (slightly shifted, new exposure) and the probabilities summed."""
+        for v in range(views):
+            off = (0.0, 0.0) if v == 0 else tuple(rng.uniform(-0.12, 0.12, 2))
+            self._scan_once(pic, clf, rng, block_m, off)
+
+    def _scan_once(self, pic, clf, rng, block_m, off) -> None:
         g, cells, patches = self.g, [], []
         step = max(1, int(round(block_m / g.cell_m)))
         for r in range(0, g.grid.shape[0], step):
@@ -255,7 +298,7 @@ class Knowledge:
                 x = g.x0 + (c + step / 2) * g.cell_m
                 y = g.y0 + (r + step / 2) * g.cell_m
                 cells.append((r, c))
-                patches.append(pic.patch(x, y, rng))
+                patches.append(pic.patch(x + off[0], y + off[1], rng))
         self._add(cells, clf.probs(np.stack(patches)), step)
 
     def _add(self, cells, probs, step) -> None:
@@ -417,6 +460,10 @@ class FieldWalk:
         tile = field_tile()
         self.pic = Picture(self.gmap, tile, seed=seed)
         extra = {"floor_picture": self.pic.img} if picture else {}
+        if RATED_SCALE != 1.0:
+            from pace.registry import HL_COOL_RATED_NM
+
+            extra["motor_rated_nm"] = HL_COOL_RATED_NM * RATED_SCALE
         self.env, _ = ROBOTS.get("go1_hl_cool")(
             payload_kg / CARRIER_KG, terrain=tile, start="west", max_steps=10**9,
             payload_layout="panniers", noise=True, height_scan=True, cinematic=cinematic,
@@ -425,18 +472,25 @@ class FieldWalk:
         self.genv = GroundEnv(self.env, self.gmap, seed=seed)
         self.walker = WALKERS.get("go1_ppo")(self.env, policy or LIDAR_WALKER)
         self.adapter = Adapter(adapt)
-        self.gov = SlipGovernor(**dict(ADAPT_REFLEX))
+        reflex = (
+            REFLEX
+            if REFLEX is not None
+            else (ADAPT_REFLEX if nav.know == "straight" else REFLEX_OFF)
+        )
+        self.gov = SlipGovernor(**dict(reflex))
         self.know = Knowledge(plan_map, costs)
         self.clf = Classifier(classifier) if nav.know != "straight" else None
         self.genv.reset(seed=seed)
         self.dt = float(self.env.dt)
         self.t = self.work = self.on_bad = 0.0
         self.falls, self.replans, self._fallen = 0, 0, False
+        self.fall_log: list[dict] = []  # where and on what each fall happened
+        self._cooling, self.cool_s = False, 0.0
         self.seen: list = []
         self.follow = None
         self.time_on: dict[str, float] = {}
         if nav.know in ("prior", "both"):
-            self.know.scan_all(self.pic, self.clf, self.rng)
+            self.know.scan_all(self.pic, self.clf, self.rng, views=SCAN_VIEWS)
         self._replan()
 
     def _replan(self) -> None:
@@ -449,7 +503,7 @@ class FieldWalk:
         else:
             cost = self.know.cost_grid()
             pm = self.know.g
-            pts = plan(cost, pm, (x, y), GOAL_X)
+            pts = plan(cost, pm, (x, y), GOAL_X, y_lim=Y_LIM)
             if getattr(self, "follow", None) is not None:  # keep the route unless clearly worse
                 rest = np.vstack([[x, y], self.route[self.follow.i :]])
                 if route_cost(cost, pm, pts) > SWITCH * route_cost(cost, pm, rest):
@@ -462,6 +516,11 @@ class FieldWalk:
     @property
     def done(self) -> bool:
         return float(self.env.data.qpos[0]) >= GOAL_X - 0.5
+
+    def heat(self) -> float:
+        """Hottest motor's running RMS torque as a share of its rated torque (1 = derates)."""
+        env = self.env
+        return float(np.max(np.sqrt(env.heat) / env.motor_rated_nm))
 
     def yaw(self) -> float:
         q = self.env.data.qpos
@@ -487,20 +546,52 @@ class FieldWalk:
             self._replan()
         err = (self.follow.target_yaw((x, y)) - yaw + math.pi) % (2 * math.pi) - math.pi
         f = self.gov.update(self.genv, self.dt)
-        turn = float(np.clip(1.5 * err, -TURN_MAX, TURN_MAX))
         slow = max(0.3, math.cos(err) ** 2)  # slow down in sharp turns
-        env.set_command((self.speed * f * slow, 0.0, turn))
+        v_cmd = self.speed * f * slow
+        cap = min(TURN_MAX, v_cmd / R_MIN) if R_MIN > 0 else TURN_MAX  # wide turns when slow
+        h = self.heat()
+        if self._cooling or h > HEAT_STOP:  # motors near derating: stand still and cool
+            self._cooling = h > HEAT_GO
+            self.cool_s += self.dt
+            v_cmd, cap = 0.0, 0.0
+        elif h > HEAT_SLOW:
+            k_h = 1.0 - 0.5 * (h - HEAT_SLOW) / max(HEAT_STOP - HEAT_SLOW, 1e-6)
+            v_cmd, cap = v_cmd * k_h, cap * k_h
+        if self.nav.know != "straight":
+            r, c = self.know.cell(x, y)
+            here = (
+                self.know.cost_grid(inflate=False)[r, c]
+                if 0 <= r < self.know.kind.shape[0] and 0 <= c < self.know.kind.shape[1]
+                else 0.0
+            )
+            if here > SOFT_TURN_COST:  # on soft or slick ground: no sharp turns
+                cap = min(cap, SOFT_TURN_MAX)
+        turn = float(np.clip(1.5 * err, -cap, cap))
+        env.set_command((v_cmd, 0.0, turn))
         est = self.adapter.update(env)
-        if live and k % 10 == 0:
-            self.know.feel(x, y, est)
+        if (live or FEEL_REPLAN) and k % 10 == 0 and self.nav.know != "straight":
+            r, c = self.know.cell(x, y)
+            before = self.know.felt[r, c] if 0 <= r < self.know.felt.shape[0] else 0.0
+            if self.know.feel(x, y, est) and before == 0 and FEEL_REPLAN and not live:
+                self._replan()
         self.genv.step(self.walker.act())
         self.t += self.dt
+        self.max_heat = max(getattr(self, "max_heat", 0.0), h)
         self.work += float(np.sum(np.abs(d.actuator_force * d.qvel[env.vj]))) * self.dt
         g = self.gmap.kinds[self.gmap.at(x, y)]
         self.time_on[g] = self.time_on.get(g, 0.0) + self.dt
         if env.upright() < FALL_UPRIGHT:
             self.falls += 1
             self._fallen = True
+            r, c = self.know.cell(x, y)
+            seen = int(self.know.kind[r, c]) if 0 <= r < self.know.kind.shape[0] else -1
+            from pace.sim.ground import KINDS
+
+            self.fall_log.append({"t": self.t, "x": x, "y": y, "ground": g,
+                                  "thought": KINDS[seen] if seen >= 0 else "unseen",
+                                  "turn": turn, "factor": f,
+                                  "heat": float(np.max(np.sqrt(env.heat) / env.motor_rated_nm)),
+                                  "derated": int(np.sum(env.derated))})  # fmt: skip
 
     def run(self, max_s: float = 180.0) -> dict:
         while not self.done and self.t < max_s:
@@ -510,7 +601,9 @@ class FieldWalk:
         out = {"seed": self.seed, "nav": self.nav.name, "reached": self.done,
                "time_s": self.t, "falls": self.falls, "replans": self.replans,
                "energy_kj": self.work / 1e3, "cot": self.work / (m * 9.81 * dist),
-               "progress_m": float(self.env.data.qpos[0]), "time_on": self.time_on}  # fmt: skip
+               "progress_m": float(self.env.data.qpos[0]), "time_on": self.time_on,
+               "fall_log": self.fall_log, "cool_s": self.cool_s,
+               "max_heat": float(getattr(self, "max_heat", 0.0))}  # fmt: skip
         self.env.close()
         return out
 
@@ -521,7 +614,7 @@ def field_job(job) -> dict:
 
     torch.set_num_threads(1)
     seed, nav, costs, clf, adapt, max_s = job
-    return FieldWalk(seed, nav, costs, clf, adapt).run(max_s)
+    return FieldWalk(seed, nav, costs, clf, adapt, payload_kg=PAYLOAD_KG).run(max_s)
 
 
 # --- films ----------------------------------------------------------------------------------

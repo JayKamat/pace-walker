@@ -163,7 +163,8 @@ def ground_nav(
     elif step == "classifier":
         import torch
 
-        d = gn.train_classifier(range(24), range(500, 506), workers=workers, echo=typer.echo)
+        d = gn.train_classifier(range(48), range(500, 506), epochs=14, width=32, workers=workers,
+                               echo=typer.echo)  # fmt: skip
         torch.save(d, run / "classifier.pt")
         out = {"classifier": run / "classifier.pt"}
     elif step == "trials":
