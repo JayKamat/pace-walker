@@ -927,7 +927,10 @@ class FieldPanel(FieldWalk):
                     continue
                 if self.know.votes[r, c].sum() == 0 and self.know.felt[r, c] == 0:
                     continue
-                if here_cost(self.know, x, y) < 10.0:
+                v = self.know.votes[r, c]  # most likely ground (not the expected cost, which a
+                # small chance of a keep-out ground would raise everywhere)
+                likely = self.know.cost_of[int(v.argmax())] if v.sum() > 0 else 0.0
+                if max(likely, self.know.felt[r, c]) < 10.0:
                     continue
                 rgba = (0.95, 0.15, 0.1, 0.7)
                 _add(scene, mujoco.mjtGeom.mjGEOM_CYLINDER, [0.06 * s, 0.004, 0],
