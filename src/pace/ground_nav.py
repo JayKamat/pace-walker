@@ -496,6 +496,7 @@ class FieldWalk:
         )
         self.gov = SlipGovernor(**dict(reflex))
         self.know = Knowledge(plan_map, costs)
+        self.know.cost_of = self.know.cost_of + self._avoid_cost()
         self.clf = Classifier(classifier) if nav.know != "straight" else None
         self.genv.reset(seed=seed)
         self.dt = float(self.env.dt)
@@ -522,6 +523,10 @@ class FieldWalk:
         tile = field_tile()
         self.pic = Picture(self.gmap, tile, seed=seed)
         return plan_map, tile, self.pic.img
+
+    def _avoid_cost(self) -> np.ndarray | float:
+        """Extra cost per ground type (s/m); none on the test fields."""
+        return 0.0
 
     def _extra_cost(self, plan_map) -> np.ndarray | float:
         """Cost (s/m) the planner adds to the ground's own (the field is flat: none)."""
@@ -670,12 +675,86 @@ def job_a():
     return tile, xy
 
 
+JOB_LAYOUT = "random"  # "random": blobs of every type anywhere; "curated": by the land's shape
+JOB_AVOID = ("ice", "snow", "mud", "loose_rock", "sand", "grass", "wet_grass", "moss", "puddle")
+JOB_AVOID_S = 0.0  # s/m added to JOB_AVOID grounds on job A (hard keep-out when large)
+JOB_STEEP_DEG, JOB_STEEP_S = 90.0, 0.0  # cells steeper than this (2 m slope) cost this more
+
+
+def job_curated(seed: int):
+    """A curated ground layout along job A: grounds placed by the shape of the land (lidar),
+    troublesome ones rare. Blobs 3-8 m; each blob's type from its centre: puddles or mud in
+    hollows (0.5 m below the ground around), snow or ice on the highest 6 %, loose rock on
+    slopes over 14 degrees, grass / moss / sand meadows on flat ground over 6 m off the slope
+    route; elsewhere firm dirt, gravel, clay, wet rock (on slopes over 8 degrees). A made-up but
+    plausible layout for films, not a survey."""
+    import dataclasses
+
+    from scipy.ndimage import distance_transform_edt, gaussian_filter
+
+    from pace.sim.go1 import start_x
+    from pace.sim.ground import GroundMap
+
+    rng = np.random.default_rng(seed)
+    tile, xy = job_a()
+    goal = float(xy[-1, 0])
+    kinds = ("firm", "gravel", "clay", "wet_rock", "puddle", "mud", "snow", "ice", "loose_rock",
+             "grass", "moss", "wet_grass", "sand")  # fmt: skip
+    g = GroundMap._blank(kinds, length_m=goal + 8.0, width_m=JOB_Y[1] - JOB_Y[0], cell_m=0.25,
+                         x0=-3.0, name="job_a_curated", tags={"layout": "curated"})  # fmt: skip
+    g = dataclasses.replace(g, y0=JOB_Y[0])
+    x, y = g._xy()
+    tx = x + start_x(tile, "west")
+    z = tile.height_at(tx, y)
+    gx = (tile.height_at(tx + 1, y) - tile.height_at(tx - 1, y)) / 2
+    gy = (tile.height_at(tx, y + 1) - tile.height_at(tx, y - 1)) / 2
+    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+    hollow = z - gaussian_filter(z, 8.0 / g.cell_m)
+    high = z > np.quantile(z, 0.94)
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))])
+    u = np.arange(0.0, s[-1], g.cell_m / 2)
+    on = np.ones(g.grid.shape, bool)
+    r = ((np.interp(u, s, xy[:, 1]) - g.y0) / g.cell_m).astype(int)
+    c = ((np.interp(u, s, xy[:, 0]) - g.x0) / g.cell_m).astype(int)
+    ok = (r >= 0) & (r < on.shape[0]) & (c >= 0) & (c < on.shape[1])
+    on[r[ok], c[ok]] = False
+    off = distance_transform_edt(on) * g.cell_m
+    n = int(x.size * g.cell_m**2 / 5.5**2)
+    pr, pc = rng.integers(0, g.grid.shape[0], n), rng.integers(0, g.grid.shape[1], n)
+    k = kinds.index
+    types = np.zeros(n, int)
+    for i, (a, b) in enumerate(zip(pr, pc, strict=True)):
+        u = rng.random()
+        if hollow[a, b] < -0.5:
+            types[i] = k("puddle") if u < 0.3 else k("mud") if u < 0.5 else 0
+        elif high[a, b]:
+            types[i] = k("snow") if u < 0.4 else k("ice") if u < 0.55 else 0
+        elif slope[a, b] > 14:
+            types[i] = k("loose_rock") if u < 0.5 else k("wet_rock")
+        elif slope[a, b] < 5 and off[a, b] > 6:
+            types[i] = (k("grass") if u < 0.25 else k("moss") if u < 0.35 else
+                        k("wet_grass") if u < 0.42 else k("sand") if u < 0.5 else 0)  # fmt: skip
+        else:
+            types[i] = (k("gravel") if u < 0.25 else k("clay") if u < 0.33 else
+                        k("wet_rock") if u < 0.4 and slope[a, b] > 8 else 0)  # fmt: skip
+    w = rng.uniform(3.0, 8.0, n) ** 2
+    sx, sy = x[pr, pc], y[pr, pc]
+    for r0 in range(0, x.shape[0], 16):
+        d = (x[r0 : r0 + 16, :, None] - sx) ** 2 + (y[r0 : r0 + 16, :, None] - sy) ** 2
+        g.grid[r0 : r0 + 16] = types[np.argmin(d.astype(np.float32) / w, axis=-1)]
+    g.grid[(x < 1.0) | (x > goal - 2.0)] = 0
+    return g
+
+
 def job_map(seed: int):
-    """Ground blobs of every type along job A (world meters, robot start = origin)."""
+    """Ground blobs of every type along job A (world meters, robot start = origin);
+    ``JOB_LAYOUT = "curated"``: ``job_curated``."""
     import dataclasses
 
     from pace.sim.ground import GroundMap
 
+    if JOB_LAYOUT == "curated":
+        return job_curated(seed)
     _, xy = job_a()
     goal = float(xy[-1, 0])
     g = GroundMap.patchwork(np.random.default_rng(seed), start_m=1.0, cell_m=0.25,
@@ -741,6 +820,11 @@ class JobWalk(FieldWalk):
                                  px_per_m=JOB_FLOOR_PX_PER_M, seed=seed)  # fmt: skip
         return self.gmap, tile, floor
 
+    def _avoid_cost(self) -> np.ndarray:
+        from pace.sim.ground import KINDS
+
+        return np.array([JOB_AVOID_S * (k in JOB_AVOID) for k in KINDS])
+
     def _extra_cost(self, plan_map) -> np.ndarray:
         from pace.play import ROUTE_CELL_M, illustrative_risk
         from pace.sim.go1 import start_x
@@ -751,8 +835,9 @@ class JobWalk(FieldWalk):
         h = ROUTE_CELL_M / 2
         gx = (t.height_at(x + h, y) - t.height_at(x - h, y)) / ROUTE_CELL_M
         gy = (t.height_at(x, y + h) - t.height_at(x, y - h)) / ROUTE_CELL_M
-        p = illustrative_risk(np.degrees(np.arctan(np.hypot(gx, gy))))
-        cost = C_FALL_S * -np.log1p(-p) / ROUTE_CELL_M
+        deg = np.degrees(np.arctan(np.hypot(gx, gy)))
+        p = illustrative_risk(deg)
+        cost = C_FALL_S * -np.log1p(-p) / ROUTE_CELL_M + JOB_STEEP_S * (deg > JOB_STEEP_DEG)
         from scipy.ndimage import distance_transform_edt
 
         _, xy = job_a()  # the site planner's route, densified onto the grid

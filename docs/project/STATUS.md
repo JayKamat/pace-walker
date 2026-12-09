@@ -731,6 +731,14 @@ around the slope route) vs ground-blind slope route with the estimate reflex. Wi
 68 falls, 873 vs 742 s. The ground cost table was measured on flat ground; on 7-12 degree hills
 moss, wet grass and puddles tip the carrier too, so detours off the slope route add falls.
 Unconfined, the ground planner left the slope corridor and fell 145 times (cooled).
+Curated job A layout (`JOB_LAYOUT = "curated"`, `job_curated`: grounds placed by the land's
+shape, troublesome ones rare: puddles/mud in hollows, snow/ice on the highest 6 %, loose rock on
+slopes over 14 degrees, grass/moss/sand meadows off the line; a made-up layout for films, not a
+survey). Scan route with every troublesome ground kept out (+2000 s/m) and cells steeper than
+12 degrees kept out (+4000 s/m), one run each: knee cooling +15 % what-if 0 falls, 527 s,
+523 kJ (ground-blind slope route 3 falls, 721 s, 597 kJ); today's motors 23 vs 26 falls.
+Without the steep keep-out (cooled) the scan route fell 12 times, 11 of them on one 20-34
+degree bank it took to get round a puddle.
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
