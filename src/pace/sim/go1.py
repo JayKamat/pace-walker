@@ -185,6 +185,11 @@ SCAN_N, SCAN_CLIP, SCAN_EVERY = SCAN_X.size * SCAN_Y.size, 1.0, 5  # 35 points, 
 # slip sense (proprioception): per foot, how fast it slides while in stance (leg kinematics +
 # IMU), low-passed over SLIP_TAU_S, in m/s / robot scale; appended after the scan
 SLIP_N, SLIP_TAU_S = 4, 0.2
+# ground facts under each foot (RMA-style "extrinsics", pace.sim.ground): per foot its grip
+# (Coulomb mu, as (mu - 0.6) / 0.3) and its softness (sinkage / 5 cm); FR, FL, RR, RL grips
+# then sinkages. Written by pace.sim.ground.GroundEnv (true values, training) or by the
+# adaptation module (pace.adapt, estimated from the last second of the robot's own sensing)
+EXT_N = 8
 # scan noise (training, HYPOTHETICAL lidar): per-point noise, per-episode bias, dropped points,
 # and occluded chunks (a block of points missing for 0.2-1 s, as behind a rock)
 SCAN_NOISE_M, SCAN_BIAS_M, SCAN_DROP, SCAN_CHUNK_P = 0.03, 0.05, 0.05, 0.02
@@ -359,8 +364,12 @@ class Go1Env(gym.Env):
                  fall_upright: float = 0.0, height_scan: bool = False,
                  scan_noise: bool | None = None, cinematic: bool = False,
                  chaos: bool = False, floor_picture: np.ndarray | None = None,
-                 slip_obs: bool = False):  # fmt: skip
+                 slip_obs: bool = False, ext_obs: bool = False):  # fmt: skip
         import mujoco
+
+        self.ext_obs = bool(ext_obs)  # the walker gets the ground facts (EXT_N inputs)
+        self.extrinsics = np.zeros(EXT_N)
+        self.ext_override = False  # True: an estimator writes extrinsics, not the ground
 
         self.slip_obs = bool(slip_obs)  # the walker also feels its feet slip (SLIP_N inputs)
         self._slip = np.zeros(SLIP_N)
@@ -437,7 +446,8 @@ class Go1Env(gym.Env):
             b = self.payload_id
             self._pod_inertia_per_kg = m.body_inertia[b] / m.body_mass[b]  # box: inertia ∝ mass
         self.action_space = gym.spaces.Box(-1.0, 1.0, (m.nu,), np.float32)
-        n_obs = 48 + (SCAN_N if self.height_scan else 0) + (SLIP_N if self.slip_obs else 0)
+        n_obs = (48 + (SCAN_N if self.height_scan else 0) + (SLIP_N if self.slip_obs else 0)
+                 + (EXT_N if self.ext_obs else 0))  # fmt: skip
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (n_obs,), np.float32)
         self.command = np.zeros(3)
         self.last_act = np.zeros(m.nu)
@@ -478,6 +488,7 @@ class Go1Env(gym.Env):
             n(d.qvel[self.vj], NOISE["joint_vel"]), self.last_act, self.command * self.speed_scale,
             *([self._scan] if self.height_scan else []),
             *([n(self._slip, 0.05)] if self.slip_obs else []),
+            *([self.extrinsics] if self.ext_obs else []),
         ]).astype(np.float32)  # fmt: skip
 
     def scan_points(self) -> np.ndarray:
@@ -587,6 +598,10 @@ class Go1Env(gym.Env):
         self.steps = 0
         self._slip[:] = 0.0
         self.speed_scale = 1.0
+        if not self.ext_override:  # firm ground until a ground model says otherwise
+            mu = float(self.model.geom_friction[self.floor, 0])
+            self.extrinsics[:] = 0.0
+            self.extrinsics[:4] = (mu - 0.6) / 0.3
         if self.height_scan:
             rng = self.np_random
             self._scan_bias = rng.uniform(-SCAN_BIAS_M, SCAN_BIAS_M) if self.scan_noise else 0.0

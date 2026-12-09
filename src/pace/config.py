@@ -231,6 +231,7 @@ class Go1FinetuneConfig:
     slip_obs: bool = False  # the walker also feels each foot slip (pace.sim.go1.SLIP_N inputs)
     reflex: dict | None = None  # pace.sim.ground.SlipGovernor fields: the reflex in the loop
     resume: str = ""  # rsl_rl model_<n>.pt of an interrupted run to continue from
+    ext_obs: bool = False  # the walker gets the true ground facts (RMA phase 1, pace.adapt)
 
     def validate(self) -> None:
         # heavy-load studies may go past the project's 0-40 % range, up to twice body mass

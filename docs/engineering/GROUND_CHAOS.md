@@ -119,6 +119,25 @@ A reflex on top of any walker, using only what the robot can measure (leg kinema
 It slows the walk while the ground lets go, and speeds back up once the slip settles. Slower
 steps load each foot for longer and more gently, which gives Janosi shear time to build grip.
 
+## 4b. Ground adaptation module (RMA-style)
+
+The walker does not know which ground it is on. Following RMA (Kumar, Fu, Pathak, Malik,
+"RMA: Rapid Motor Adaptation for Legged Robots", RSS 2021), the ground is summed up in
+**extrinsics** `e` (`pace.sim.go1.EXT_N` = 8): per foot its grip `(mu - 0.6) / 0.3` (the
+friction the foot has right now, shear ramp and rolling stones included) and its sinkage
+`z / 5 cm`. In simulation `GroundEnv.extrinsics()` gives the true `e`.
+
+* **Phase 1 (teacher)**: a walker with `e` as 8 more inputs (zero weights at start), fine-tuned
+  on random ground layouts (`configs/experiments/go1_hl_cool_ground_rma.yaml`).
+* **Phase 2 (adaptation module)**, `pace.train.adapt`: `ê = φ(o_{t-51..t})`, the robot's own
+  48 proprioceptive inputs over the last 52 control steps (~1 s), projected 48 → 32 per step,
+  three 1-D convolutions over time (kernel 8 stride 4, then 5, 5), linear → 8. Trained by
+  mean squared error on walks over random layouts and ramps (`pace ground-adapt`).
+* **Estimate-driven reflex**: the slip reflex (section 4) also slows for the estimate:
+  `f -= g_mu max(0, mu_ok - mean(mû)) + g_z max(0, mean(ẑ) - z_ok)` with `g_mu = 2`,
+  `mu_ok = 0.5`, `g_z = 10 /m`, `z_ok = 2 cm` (`pace.ground.ADAPT_REFLEX`), so it slows on
+  slippery or soft ground before the feet slide.
+
 ## 5. Adaptation metrics
 
 Per walk (20 s, 0.8 m/s, heading held, sensor noise on), per case and walker (20 seeds):
@@ -138,7 +157,12 @@ Per walk (20 s, 0.8 m/s, heading held, sensor noise on), per case and walker (20
 110 kg, 20 walks of 20 s per case, 25 cases. Falls over all cases: walker as trained 48 %,
 with the slip reflex 32 % (surfaces 34 → 18 %, edges 73 → 49 %), at 62 % of its firm-ground
 speed instead of 82 % and a median cost of transport of 1.60 instead of 1.32. Training on
-random ground (domain randomisation, three tries; the third with per-foot slip inputs and the reflex in the training loop) did not beat the reflex on the original walker (30 % vs 37-51 %, 10 seeds). Full table,
+random ground (domain randomisation, three tries; the third with per-foot slip inputs and the reflex in the training loop) did not beat the reflex on the original walker (30 % vs 37-51 %, 10 seeds). The adaptation module (section 4b) estimates sinkage well (R² 0.88, mean error 0.8 cm) and
+grip roughly (R² 0.46, mean error 0.14 in mu; grip only shows once a foot starts to slide).
+A teacher walker given the true ground facts still fell more than the original walker with
+the reflex (49 % vs 30 %, 10 seeds), so the fine-tuning, not missing information, is what
+fails. The estimate-driven reflex on the original walker, 20 fresh seeds per case: falls
+30.4 → 27.0 %, edges 41 → 30 %, at 0.37 instead of 0.45 m/s. Full table,
 run folders and the reading: `docs/project/STATUS.md`, section "Ground chaos". Figures:
 `reports/figures/ground_headline_carrier110.png`, `ground_trials_carrier110.png`,
 `ground_models.png`.

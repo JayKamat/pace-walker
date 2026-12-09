@@ -311,6 +311,7 @@ class FootState:
     sink_m: float = 0.0  # plastic sinkage: how far the foot has pushed into the soil
     buried_m: float = 0.0  # how far the foot's bottom is below the undisturbed surface
     normal_n: float = 0.0
+    mu_eff: float = 0.6  # the friction the foot has right now (shear ramp, rolling stone)
 
 
 class GroundEnv:
@@ -465,6 +466,7 @@ class GroundEnv:
             if s.roll_left_s > 0:
                 mu = ROLL_MU
             m.geom_friction[g, 0] = mu
+            s.mu_eff = mu
             # extra forces on the foot
             c = np.zeros(3)  # drag coefficients (x, y, z), N s / m
             if s.buried_m > 0 and gr.drag:
@@ -498,6 +500,14 @@ class GroundEnv:
             d.qfrc_applied[:] += self._qfrc - self._last
             self._last[:] = self._qfrc
             self.t += dt
+        if not getattr(base, "ext_override", True):
+            base.extrinsics[:] = self.extrinsics()
+
+    def extrinsics(self) -> np.ndarray:
+        """The true ground facts under each foot (``pace.sim.go1.EXT_N``): grips
+        ``(mu - 0.6) / 0.3`` then sinkages ``z / 5 cm``, feet FR, FL, RR, RL."""
+        return np.array([(s.mu_eff - 0.6) / 0.3 for s in self.fs]
+                        + [s.sink_m / 0.05 for s in self.fs])  # fmt: skip
 
     def step(self, action):
         return self.env.step(action)
@@ -538,12 +548,17 @@ class SlipGovernor:
     * **sinkage** (``sink_gain`` > 0): how far the feet in stance are below the ground the
       lidar saw there (kinematics vs height scan; here read from the simulator, an ideal
       estimate);
-    * **balance** (``margin_gain`` > 0): the capture-point margin (``pace.sim.balance``).
+    * **balance** (``margin_gain`` > 0): the capture-point margin (``pace.sim.balance``);
+    * **estimated ground** (``grip_gain`` / ``est_sink_gain`` > 0): the grip and sinkage the
+      ground adaptation module (``pace.train.adapt``) reads from the last second of the
+      robot's own sensing, in ``env.extrinsics``; it slows down on slippery or soft ground
+      before the feet slide.
 
     The speed factor is ``1 - gain max(0, s - s_ok) - sink_gain max(0, z - sink_ok)
-    - margin_gain max(0, m_ok - m)``, never below ``floor``. It drops at once and recovers at
-    most ``1 / release_s`` per second (fast attack, slow release), so the walker does not
-    speed up the moment one good step lands."""
+    - margin_gain max(0, m_ok - m) - grip_gain max(0, grip_ok - mu_est)
+    - est_sink_gain max(0, z_est - sink_ok)``, never below ``floor``. It drops at once and
+    recovers at most ``1 / release_s`` per second (fast attack, slow release), so the walker
+    does not speed up the moment one good step lands."""
 
     s_ok: float = 0.15
     gain: float = 1.5
@@ -555,6 +570,11 @@ class SlipGovernor:
     margin_gain: float = 0.0  # per m of capture-point margin below m_ok
     m_ok: float = 0.05
     release_s: float = 0.0  # 0: recover at once
+    grip_gain: float = 0.0  # per unit of estimated friction below grip_ok (mean of the feet)
+    grip_ok: float = 0.5
+    est_sink_gain: float = 0.0  # per m of estimated sinkage past sink_ok (mean of the feet)
+    downhill_deg: float = 90.0  # no slowing for the estimate while the nose points down more
+    # than this (walking slower down soft slopes made the walker fall more)
     s: float = 0.0
     factor: float = 1.0
 
@@ -577,6 +597,12 @@ class SlipGovernor:
 
             margin = measure(base).capture_margin_m
             want -= self.margin_gain * max(0.0, self.m_ok - margin)
+        downhill = float(base.gravity()[0]) > math.sin(math.radians(self.downhill_deg))
+        if (self.grip_gain or self.est_sink_gain) and not downhill:  # EXT_N: grips, sinkages
+            ext = base.extrinsics
+            mu = 0.6 + 0.3 * float(np.mean(ext[:4]))
+            want -= self.grip_gain * max(0.0, self.grip_ok - mu)
+            want -= self.est_sink_gain * max(0.0, 0.05 * float(np.mean(ext[4:])) - self.sink_ok)
         want = float(np.clip(want, self.floor, 1.0))
         if self.release_s > 0 and want > self.factor:
             want = min(want, self.factor + dt / self.release_s)

@@ -78,6 +78,8 @@ class Mode:
     policy: str
     governor: bool = False
     reflex: tuple = ()  # (field, value) pairs for SlipGovernor
+    adapt: str = ""  # ground adaptation module (pace.train.adapt) for a walker with ground
+    # inputs; empty = the true ground facts (an oracle, only possible in simulation)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -114,12 +116,28 @@ def recovery_times(t, vx, ground, window_s: float = 1.0, frac: float = 0.8) -> l
     return out
 
 
-def senses_slip(policy: str) -> bool:
-    """True if the walker ``policy`` takes the slip inputs (``pace.sim.go1.SLIP_N``)."""
-    from pace.sim.go1 import SCAN_N, SLIP_N
+# the estimate-driven reflex (pace.sim.ground.SlipGovernor with the adaptation module's grip and
+# sinkage estimates): slip reflex defaults plus these terms
+ADAPT_REFLEX = (("grip_gain", 2.0), ("grip_ok", 0.5), ("est_sink_gain", 10.0))
+
+
+def inputs(policy: str) -> dict:
+    """Which optional inputs the walker ``policy`` takes after the height scan: the slip
+    inputs (``pace.sim.go1.SLIP_N``) and/or the ground facts (``EXT_N``)."""
+    from pace.sim.go1 import EXT_N, SCAN_N, SLIP_N
     from pace.train.go1_policy import load_actor
 
-    return int(load_actor(policy).obs_mean.shape[0]) == 48 + SCAN_N + SLIP_N
+    extra = int(load_actor(policy).obs_mean.shape[0]) - 48 - SCAN_N
+    for slip in (False, True):
+        for ext in (False, True):
+            if extra == SLIP_N * slip + EXT_N * ext:
+                return {"slip_obs": slip, "ext_obs": ext}
+    raise ValueError(f"{policy}: unknown input layout ({extra} inputs after the scan)")
+
+
+def senses_slip(policy: str) -> bool:
+    """True if the walker ``policy`` takes the slip inputs (``pace.sim.go1.SLIP_N``)."""
+    return inputs(policy)["slip_obs"]
 
 
 def walk(job: tuple) -> dict:
@@ -142,9 +160,14 @@ def walk(job: tuple) -> dict:
                                        noise=True, command=(SPEED, 0.0, 0.0), height_scan=True,
                                        terrain=terrain, start="west", payload_layout="panniers",
                                        max_steps=10**9,
-                                       slip_obs=senses_slip(mode.policy))  # fmt: skip
+                                       **inputs(mode.policy))  # fmt: skip
     genv = GroundEnv(env, case.ground_map(seed), seed=seed)
     walker = WALKERS.get("go1_ppo")(env, mode.policy)
+    adapter = None
+    if mode.adapt:
+        from pace.train.adapt import Adapter
+
+        adapter = Adapter(mode.adapt)
     gov = SlipGovernor(**dict(mode.reflex)) if mode.governor else None
     genv.reset(seed=seed)
     n = int(seconds / env.dt)
@@ -157,6 +180,8 @@ def walk(job: tuple) -> dict:
         yaw = math.atan2(2 * (q[3] * q[6] + q[4] * q[5]), 1 - 2 * (q[5] ** 2 + q[6] ** 2))
         f = gov.update(genv, env.dt) if gov else 1.0
         env.set_command((SPEED * f, 0.0, float(np.clip(-2.0 * yaw, -0.6, 0.6))))
+        if adapter is not None:
+            adapter.update(env)
         genv.step(walker.act())
         d = env.data
         work += float(np.sum(np.abs(d.actuator_force * d.qvel[env.vj]))) * env.dt
@@ -362,7 +387,8 @@ class GroundPanel:
     half a meter on."""
 
     def __init__(self, case: Case, policy: str, payload_kg: float = 110.0, seed: int = 0,
-                 reflex: bool = False, length_m: float = 30.0, cinematic: bool = True):  # fmt: skip
+                 reflex: bool = False, length_m: float = 30.0, cinematic: bool = True,
+                 adapt: str = ""):  # fmt: skip
         from pace.registry import ROBOTS, WALKERS
         from pace.sim.go1 import START_MARGIN_M
         from pace.sim.ground import GroundEnv, SlipGovernor, ground_image, ramp_tile
@@ -378,10 +404,15 @@ class GroundPanel:
         self.env, _ = ROBOTS.get("go1_hl_cool")(
             payload_kg / CARRIER_KG, terrain=tile, start="west", max_steps=10**9,
             payload_layout="panniers", noise=True, height_scan=True, cinematic=cinematic,
-            floor_picture=picture, command=(SPEED, 0.0, 0.0), slip_obs=senses_slip(policy),
+            floor_picture=picture, command=(SPEED, 0.0, 0.0), **inputs(policy),
         )  # fmt: skip
         self.genv = GroundEnv(self.env, self.gmap, seed=seed)
         self.walker = WALKERS.get("go1_ppo")(self.env, policy)
+        self.adapter = None
+        if adapt:  # the ground adaptation module feeds the walker its ground estimate
+            from pace.train.adapt import Adapter
+
+            self.adapter = Adapter(adapt)
         self.gov = SlipGovernor(**dict(reflex)) if isinstance(reflex, (tuple, dict)) else (
             SlipGovernor() if reflex else None)  # fmt: skip
         self.model, self.data = self.env.model, self.env.data
@@ -411,6 +442,8 @@ class GroundPanel:
         f = self.gov.update(self.genv, self.dt) if self.gov else 1.0
         turn = float(np.clip(-2.0 * yaw - 0.5 * float(q[1]), -0.6, 0.6))  # hold the line
         env.set_command((SPEED * f, 0.0, turn))
+        if self.adapter is not None:
+            self.adapter.update(env)
         self.genv.step(self.walker.act())
         self.k += 1
         if env.upright() < FALL_UPRIGHT:
@@ -506,10 +539,11 @@ class GroundPanel:
 
 
 def film_ground(case: Case, policy: str, shot, out, title: str, reflex: bool = False,
-                payload_kg: float = 110.0, seed: int = 0, echo=print):  # fmt: skip
+                payload_kg: float = 110.0, seed: int = 0, adapt: str = "",
+                echo=print):  # fmt: skip
     from pace.film import film
 
-    panel = GroundPanel(case, policy, payload_kg, seed, reflex)
+    panel = GroundPanel(case, policy, payload_kg, seed, reflex, adapt=adapt)
     try:
         return film(panel, shot, title, STATUS, out, echo=echo)
     finally:

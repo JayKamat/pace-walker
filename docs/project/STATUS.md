@@ -688,6 +688,17 @@ reflex on, 25 cases × 10 seeds at 110 kg: walker + reflex 30 %, v3 at iteration
 750 / 1000: 51 / 37 / 41 / 42 %. Iteration 500 fell less on slopes (48 → 32 %) but more at
 edges (35 → 55 %). Not swapped in; the reflex on the original walker stays the best fall
 protection on these grounds.
+Ground adaptation module (RMA-style, `pace.train.adapt`, `pace ground-adapt`, docs/engineering/
+GROUND_CHAOS.md 4b): a 1-D convolution over the last ~1 s of the robot's own sensing
+estimates grip and sinkage under each foot. Held-out walks: sinkage R² 0.88 (0.8 cm mean
+error), grip R² 0.46 (0.14 mean error in mu). Teacher walker with the TRUE ground facts as
+input (`go1_hl_cool_ground_rma.yaml`, run `20261208_235842_go1_finetune`): 49 % falls with
+the reflex (it500 60 %), vs 30 % for the original walker + reflex: fine-tuning is the weak
+link, so phase 2 was not run on it. Estimate-driven reflex on the original walker
+(`pace ground --adapt <module>`), 25 cases × 20 fresh seeds (200-219), 110 kg: falls
+30.4 → 27.0 %, surfaces 19 → 16 %, edges 41 → 30 %, slopes 45 → 48 %, speed 0.45 → 0.37 m/s.
+Same reflex with perfect ground knowledge, 10 seeds: 25.6 %. Still falling: ice (70 %),
+loose rock, 10° wet-grass and mud ramps, downhill sand (slower made it worse there).
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
