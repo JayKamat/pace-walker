@@ -1,0 +1,609 @@
+"""Terrain-aware walking: the robot learns what each ground type does to it, recognises the
+ground ahead, and walks around the grounds it is bad at.
+
+Concept: per-terrain trials (each ground alone, ``pace.ground``) give a **terrain table**:
+for every ground type its fall hazard per meter, speed and energy. That turns into a **cost per
+meter** in time-equivalent seconds, ``c_k = 1 / v_k + C_FALL_S * lambda_k`` (``lambda_k`` = falls
+per meter walked, so ``P(no fall over d) = exp(-lambda_k d)``; a fall costs ``C_FALL_S``
+seconds). The robot knows where each ground is in two ways:
+
+* **prior scan**: an earlier picture of the whole site (an aerial or earlier camera pass) run
+  through the ground classifier once; the route is planned on that map before setting off;
+* **live camera**: nothing known at the start (unknown cells priced like average ground); a
+  forward camera sees a cone ahead (``CAM_RANGE_M``, ``CAM_HALF_DEG``), the classifier labels
+  what it sees, and the route is planned again every ``REPLAN_S``.
+
+The **ground classifier** is a small convolutional network on camera patches of the ground
+(``PATCH_M`` square, ground-plane view) with random exposure, white balance, noise and blur.
+The lidar height scan keeps doing its own job (slopes, steps); in this flat test field the
+ground type is the camera's job. The **planner** is Dijkstra on a 0.25 m grid (8 neighbours),
+cell cost inflated over the robot's width, with the walk following the route by pure pursuit.
+This is a local planner for the field in front of the robot; site-scale routes are
+``pace.planner``'s.
+
+HYPOTHETICAL robot and ground models; the camera sees the simulator's painted ground
+textures, far easier than real camera images. Simulation only."""
+
+from __future__ import annotations
+
+import heapq
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+STATUS = "SIMULATION ONLY | HYPOTHETICAL ROBOT, GROUND AND CAMERA MODELS | PRELIMINARY"
+C_FALL_S = 300.0  # a fall costs this many seconds of walking (stand up, check, re-plan)
+PX_PER_M = 48.0  # ground picture resolution
+PATCH_M, PATCH_PX = 0.5, 24  # camera patch (ground-plane view) and its size for the classifier
+CAM_RANGE_M, CAM_NEAR_M, CAM_HALF_DEG = 4.0, 0.6, 35.0
+REPLAN_S = 1.0
+FELT_COST = 15.0  # s/m where the feet felt slippery or soft ground (about sand's cost)
+SWITCH = 0.85  # take a new route only if it costs less than this share of the current one
+TURN_MAX = 0.4  # rad/s: sharp turns tip the loaded carrier
+FIELD = dict(length_m=34.0, width_m=16.0, x0=-3.0)  # the test field (world meters)
+GOAL_X = 28.0
+ROBOT_HALF_W = 0.5  # inflate costs this far either side (the carrier is ~0.6 m wide)
+TABLE_FILE = Path("configs/ground_costs_110kg.json")
+
+
+# --- terrain table --------------------------------------------------------------------------
+
+
+def terrain_table(rows: list[dict], mode: str, c_fall_s: float = C_FALL_S) -> dict:
+    """Per ground type, from ``pace.ground.walk`` rows on uniform grounds (case = type name):
+    fall rate, falls per meter (``(falls + 0.5) / meters``, never 0), speed, cost of transport
+    and cost per meter ``1 / v + c_fall_s * lambda``."""
+    out = {}
+    for k in sorted({r["case"] for r in rows if r["mode"] == mode}):
+        rs = [r for r in rows if r["mode"] == mode and r["case"] == k]
+        falls = sum(bool(r["fell"]) for r in rs)
+        meters = sum(max(float(r["distance_m"]), 0.0) for r in rs)
+        lam = (falls + 0.5) / max(meters, 1.0)
+        v = float(np.mean([r["speed_mps"] for r in rs]))
+        out[k] = {
+            "walks": len(rs),
+            "fall_rate": falls / len(rs),
+            "falls_per_m": lam,
+            "speed_mps": v,
+            "cot": float(np.median([r["cot"] for r in rs])),
+            "cost_s_per_m": 1.0 / max(v, 0.05) + c_fall_s * lam,
+        }
+    return out
+
+
+def load_table(path=TABLE_FILE) -> dict:
+    return json.loads(Path(path).read_text())["grounds"]
+
+
+# --- camera ground classifier ---------------------------------------------------------------
+
+
+def field_tile(size_m: float = 44.0):
+    from pace.sim.ground import ramp_tile
+
+    return ramp_tile(0.0, size_m=size_m, cell_m=0.25)
+
+
+def field_map(seed: int, hazard: float = 0.7, cell_m: float = 0.25):
+    """A mixed test field: blobs 1.5-4 m of every ground type, firm start and finish (the
+    same blobs at any ``cell_m``; films use 0.1 m for smooth edges)."""
+    from pace.sim.ground import GroundMap
+
+    g = GroundMap.patchwork(np.random.default_rng(seed), blob_m=(1.5, 4.0),
+                            firm_share=1 - hazard, start_m=1.0, cell_m=cell_m,
+                            **FIELD)  # fmt: skip
+    x, _ = g._xy()
+    g.grid[x > GOAL_X - 1.0] = 0
+    return g
+
+
+class Picture:
+    """The painted ground (``pace.sim.ground.ground_image``) with world -> pixel lookup."""
+
+    def __init__(self, gmap, tile, seed: int = 0):
+        from pace.sim.go1 import START_MARGIN_M
+        from pace.sim.ground import ground_image
+
+        self.x0 = -tile.half_m + START_MARGIN_M  # tile x of world x = 0 (start "west")
+        self.half = tile.half_m
+        self.img = ground_image(gmap, tile, self.x0, px_per_m=PX_PER_M, seed=seed)
+
+    def patch(self, x: float, y: float, rng=None) -> np.ndarray:
+        """``PATCH_PX`` square RGB float patch (0-1) of the ground centred at world (x, y), as a
+        camera would see it after projecting to the ground plane (with random exposure, white
+        balance, sensor noise and blur when ``rng`` is given)."""
+        from PIL import Image
+
+        n = self.img.shape[0]
+        half = int(PATCH_M * PX_PER_M / 2)
+        c = int((x + self.x0 + self.half) * PX_PER_M)
+        r = int((y + self.half) * PX_PER_M)
+        r0, c0 = np.clip(r - half, 0, n - 2 * half), np.clip(c - half, 0, n - 2 * half)
+        crop = self.img[r0 : r0 + 2 * half, c0 : c0 + 2 * half]
+        p = np.asarray(Image.fromarray(crop).resize((PATCH_PX, PATCH_PX)), np.float32) / 255
+        if rng is not None:
+            p = p * rng.uniform(0.7, 1.3) * rng.uniform(0.92, 1.08, 3)
+            if rng.random() < 0.5:  # motion / focus blur
+                from scipy.ndimage import gaussian_filter
+
+                p = gaussian_filter(p, (rng.uniform(0.3, 1.2), rng.uniform(0.3, 1.2), 0))
+            p = p + rng.normal(0, 0.025, p.shape)
+        return np.clip(p, 0, 1).astype(np.float32)
+
+
+def classifier_net(n_out: int):
+    nn = __import__("torch").nn
+    return nn.Sequential(
+        nn.Conv2d(3, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+        nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+        nn.Conv2d(32, 32, 3, padding=1), nn.ReLU(), nn.AdaptiveAvgPool2d(1),
+        nn.Flatten(), nn.Linear(32, n_out),
+    )  # fmt: skip
+
+
+def _patches(job):
+    """Labelled camera patches from one random field (worker job: (seed, n))."""
+    seed, n = job
+    rng = np.random.default_rng(seed)
+    gmap = field_map(seed, hazard=0.9)
+    pic = Picture(gmap, field_tile(), seed=seed)
+    from pace.sim.ground import KINDS
+
+    xs, ys = [], []
+    for _ in range(n):
+        x = rng.uniform(1.0, GOAL_X - 1.5)
+        y = rng.uniform(-7.0, 7.0)
+        xs.append(pic.patch(x, y, rng))
+        ys.append(KINDS.index(gmap.kinds[gmap.at(x, y)]))
+    return np.stack(xs), np.array(ys)
+
+
+def train_classifier(train_seeds, test_seeds, per_field: int = 1500, epochs: int = 8,
+                     workers: int = 4, echo=print) -> dict:  # fmt: skip
+    """Trains the ground classifier; returns weights, accuracy and the confusion matrix."""
+    import torch
+
+    from pace.parallel import map_jobs
+    from pace.sim.ground import KINDS
+
+    data = map_jobs(_patches, [(s, per_field) for s in [*train_seeds, *test_seeds]],
+                    workers=workers)  # fmt: skip
+    k = len(train_seeds)
+    x = torch.as_tensor(np.concatenate([d[0] for d in data[:k]])).permute(0, 3, 1, 2)
+    y = torch.as_tensor(np.concatenate([d[1] for d in data[:k]]))
+    xt = torch.as_tensor(np.concatenate([d[0] for d in data[k:]])).permute(0, 3, 1, 2)
+    yt = np.concatenate([d[1] for d in data[k:]])
+    torch.manual_seed(0)
+    net = classifier_net(len(KINDS))
+    opt = torch.optim.Adam(net.parameters(), lr=2e-3)
+    for ep in range(epochs):
+        perm = torch.randperm(len(x))
+        for i in range(0, len(x), 256):
+            b = perm[i : i + 256]
+            loss = torch.nn.functional.cross_entropy(net(x[b]), y[b])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+        with torch.no_grad():
+            pred = net(xt).argmax(1).numpy()
+        echo(f"epoch {ep + 1}: test accuracy {100 * np.mean(pred == yt):.1f} %")
+    conf = np.zeros((len(KINDS), len(KINDS)), int)
+    np.add.at(conf, (yt, pred), 1)
+    return {"net": net.state_dict(), "kinds": KINDS, "accuracy": float(np.mean(pred == yt)),
+            "confusion": conf.tolist(), "n_train": len(x), "n_test": len(yt)}  # fmt: skip
+
+
+class Classifier:
+    def __init__(self, path):
+        import torch
+
+        d = torch.load(path, weights_only=False)
+        self.kinds = tuple(d["kinds"])
+        self.net = classifier_net(len(self.kinds))
+        self.net.load_state_dict(d["net"])
+        self.net.eval()
+
+    def probs(self, patches: np.ndarray) -> np.ndarray:
+        """(n, kinds) probabilities of each ground type for each patch."""
+        import torch
+
+        with torch.no_grad():
+            x = torch.as_tensor(np.asarray(patches)).permute(0, 3, 1, 2)
+            return torch.softmax(self.net(x), 1).numpy()
+
+    def __call__(self, patches: np.ndarray) -> np.ndarray:
+        if len(patches) == 0:
+            return np.zeros(0, int)
+        return self.probs(patches).argmax(1)
+
+
+# --- what the robot knows, and the route ----------------------------------------------------
+
+
+class Knowledge:
+    """The robot's ground map on the field grid: a type index per cell, -1 = not seen yet."""
+
+    def __init__(self, gmap, costs: dict):
+        from pace.sim.ground import KINDS
+
+        self.g = gmap
+        self.kind = -np.ones(gmap.grid.shape, int)
+        self.votes = np.zeros((*gmap.grid.shape, len(KINDS)), np.float32)  # summed sightings
+        self.felt = np.zeros(gmap.grid.shape)  # extra cost where the feet felt bad ground
+        self.cost_of = np.array([costs.get(k, {}).get("cost_s_per_m", np.nan) for k in KINDS])
+        known = self.cost_of[np.isfinite(self.cost_of)]
+        self.unknown_cost = float(np.median(known))  # unseen ground: priced like a typical one
+        self.cost_of[~np.isfinite(self.cost_of)] = float(known.max())
+
+    def cell(self, x, y):
+        return (int((y - self.g.y0) / self.g.cell_m), int((x - self.g.x0) / self.g.cell_m))
+
+    def see(self, cells, kinds) -> None:
+        for (r, c), k in zip(cells, kinds, strict=True):
+            if 0 <= r < self.kind.shape[0] and 0 <= c < self.kind.shape[1]:
+                self.kind[r, c] = k
+
+    def scan_all(self, pic: Picture, clf: Classifier, rng, block_m: float = 0.5) -> None:
+        """Prior scan: classify the whole field once, one patch per ``block_m`` square."""
+        g, cells, patches = self.g, [], []
+        step = max(1, int(round(block_m / g.cell_m)))
+        for r in range(0, g.grid.shape[0], step):
+            for c in range(0, g.grid.shape[1], step):
+                x = g.x0 + (c + step / 2) * g.cell_m
+                y = g.y0 + (r + step / 2) * g.cell_m
+                cells.append((r, c))
+                patches.append(pic.patch(x, y, rng))
+        self._add(cells, clf.probs(np.stack(patches)), step)
+
+    def _add(self, cells, probs, step) -> None:
+        """Adds sightings (class probabilities per block); a cell's type is its most likely
+        one, its cost the expected cost over the types it could be."""
+        for (r, c), p in zip(cells, probs, strict=True):
+            if 0 <= r < self.kind.shape[0] and 0 <= c < self.kind.shape[1]:
+                v = self.votes[r : r + step, c : c + step]
+                v += p
+                self.kind[r : r + step, c : c + step] = v.argmax(-1)
+
+    def camera(self, pic: Picture, clf: Classifier, x, y, yaw, rng, block_m: float = 0.5):
+        """Live camera: classify the blocks in the cone ahead; returns the world points seen."""
+        g = self.g
+        step = max(1, int(round(block_m / g.cell_m)))
+        cells, patches, pts = [], [], []
+        for d in np.arange(CAM_NEAR_M, CAM_RANGE_M + 1e-6, block_m):
+            n = max(1, int(2 * d * math.tan(math.radians(CAM_HALF_DEG)) / block_m))
+            for a in np.linspace(-CAM_HALF_DEG, CAM_HALF_DEG, n + 1):
+                px = x + d * math.cos(yaw + math.radians(a))
+                py = y + d * math.sin(yaw + math.radians(a))
+                r, c = self.cell(px, py)
+                r, c = r - r % step, c - c % step
+                if (r, c) in cells:
+                    continue
+                cells.append((r, c))
+                patches.append(pic.patch(px, py, rng))
+                pts.append((px, py))
+        if patches:
+            self._add(cells, clf.probs(np.stack(patches)), step)
+        return pts
+
+    def feel(self, x, y, est: np.ndarray, radius_m: float = 1.0) -> bool:
+        """The feet's verdict (adaptation module estimate ``est``, pace.sim.go1.EXT_N
+        layout): slippery (grip < 0.3) or soft (sinkage > 3 cm) ground here is priced at
+        least ``FELT_COST`` around the robot, whatever the camera said."""
+        mu = 0.6 + 0.3 * float(np.mean(est[:4]))
+        z = 0.05 * float(np.mean(est[4:]))
+        if mu >= 0.3 and z <= 0.03:
+            return False
+        g = self.g
+        r0, c0 = self.cell(x, y)
+        n = int(radius_m / g.cell_m)
+        rr, cc = np.ogrid[-n : n + 1, -n : n + 1]
+        disc = rr**2 + cc**2 <= n * n
+        r1, c1 = max(r0 - n, 0), max(c0 - n, 0)
+        sub = self.felt[r1 : r0 + n + 1, c1 : c0 + n + 1]
+        d = disc[r1 - (r0 - n) : r1 - (r0 - n) + sub.shape[0],
+                 c1 - (c0 - n) : c1 - (c0 - n) + sub.shape[1]]  # fmt: skip
+        sub[d] = FELT_COST
+        return True
+
+    def cost_grid(self, inflate: bool = True) -> np.ndarray:
+        from scipy.ndimage import maximum_filter
+
+        tot = self.votes.sum(-1)
+        expect = (self.votes @ self.cost_of) / np.maximum(tot, 1e-9)
+        c = np.where(tot > 0, expect, self.unknown_cost)
+        c = np.maximum(c, self.felt)
+        if not inflate:
+            return c
+        w = 2 * int(round(ROBOT_HALF_W / self.g.cell_m)) + 1
+        return maximum_filter(c, size=w)  # the robot's whole width must cross the cell
+
+
+def plan(cost: np.ndarray, gmap, start_xy, goal_x: float, y_lim: float = 6.0) -> np.ndarray:
+    """Least-cost route (Dijkstra, 8 neighbours, edge cost = mean cell cost x length) from
+    ``start_xy`` to any cell at ``goal_x`` with ``|y| <= y_lim``; world (x, y) points."""
+    nr, nc = cost.shape
+    h = gmap.cell_m
+    rows_ok = np.abs(gmap.y0 + (np.arange(nr) + 0.5) * h) <= y_lim
+    gc = int((goal_x - gmap.x0) / h)
+    dist = np.full(cost.shape, np.inf)
+    prev = -np.ones(cost.shape + (2,), int)
+    sr = int(np.clip((start_xy[1] - gmap.y0) / h, 0, nr - 1))
+    sc = int(np.clip((start_xy[0] - gmap.x0) / h, 0, nc - 1))
+    dist[sr, sc] = 0.0
+    pq = [(0.0, sr, sc)]
+    nb = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+    end = None
+    while pq:
+        d, r, c = heapq.heappop(pq)
+        if d > dist[r, c]:
+            continue
+        if c >= gc:
+            end = (r, c)
+            break
+        for dr, dc in nb:
+            rr, cc = r + dr, c + dc
+            if 0 <= rr < nr and 0 <= cc < nc and rows_ok[rr]:
+                nd = d + 0.5 * (cost[r, c] + cost[rr, cc]) * h * math.hypot(dr, dc)
+                if nd < dist[rr, cc]:
+                    dist[rr, cc] = nd
+                    prev[rr, cc] = (r, c)
+                    heapq.heappush(pq, (nd, rr, cc))
+    path = [end]
+    while path[-1] != (sr, sc):
+        path.append(tuple(prev[path[-1]]))
+    path = path[::-1]
+    pts = np.array([(gmap.x0 + (c + 0.5) * h, gmap.y0 + (r + 0.5) * h) for r, c in path])
+    pts[0] = start_xy
+    return _smooth(pts)
+
+
+def route_cost(cost: np.ndarray, gmap, pts: np.ndarray) -> float:
+    """Cost of walking ``pts`` on the cost grid (cell cost x segment length)."""
+    if len(pts) < 2:
+        return 0.0
+    mid = 0.5 * (pts[1:] + pts[:-1])
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    r = np.clip(((mid[:, 1] - gmap.y0) / gmap.cell_m).astype(int), 0, cost.shape[0] - 1)
+    c = np.clip(((mid[:, 0] - gmap.x0) / gmap.cell_m).astype(int), 0, cost.shape[1] - 1)
+    return float(np.sum(cost[r, c] * seg))
+
+
+def _smooth(pts: np.ndarray, k: int = 9) -> np.ndarray:
+    if len(pts) < 2 * k:
+        return pts
+    ker = np.ones(k) / k
+    out = pts.copy()
+    for j in range(2):
+        out[k // 2 : -(k // 2), j] = np.convolve(pts[:, j], ker, mode="valid")
+    return out
+
+
+# --- a walk across the field ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Nav:
+    """How the robot picks its way: ``straight`` (no ground knowledge), ``prior`` (route on
+    the classified prior scan), ``camera`` (live camera and feet, replanning) or ``both``
+    (prior scan, then corrected live by the camera and the feet)."""
+
+    name: str
+    know: str  # straight | prior | camera
+
+
+NAVS = (Nav("straight line", "straight"), Nav("prior scan route", "prior"),
+        Nav("live camera route", "camera"), Nav("prior scan + live camera", "both"))  # fmt: skip
+
+
+class FieldWalk:
+    """The carrier crossing a test field (``field_map(seed)``) to ``GOAL_X`` with the
+    estimate-driven slip reflex (``pace.ground.ADAPT_REFLEX``); stood up again after a fall."""
+
+    def __init__(self, seed: int, nav: Nav, costs: dict, classifier: str, adapt: str,
+                 payload_kg: float = 110.0, policy: str = "", cinematic: bool = False,
+                 picture: bool = False, cell_m: float = 0.25):  # fmt: skip
+        from pace.ground import ADAPT_REFLEX, CARRIER_KG, LIDAR_WALKER, SPEED
+        from pace.registry import ROBOTS, WALKERS
+        from pace.sim.ground import GroundEnv, SlipGovernor
+        from pace.train.adapt import Adapter
+
+        self.seed, self.nav, self.speed = seed, nav, SPEED
+        self.rng = np.random.default_rng(seed + 77)
+        self.gmap = field_map(seed, cell_m=cell_m)  # what the feet stand on
+        plan_map = field_map(seed) if cell_m != 0.25 else self.gmap  # the planner's grid
+        tile = field_tile()
+        self.pic = Picture(self.gmap, tile, seed=seed)
+        extra = {"floor_picture": self.pic.img} if picture else {}
+        self.env, _ = ROBOTS.get("go1_hl_cool")(
+            payload_kg / CARRIER_KG, terrain=tile, start="west", max_steps=10**9,
+            payload_layout="panniers", noise=True, height_scan=True, cinematic=cinematic,
+            command=(SPEED, 0.0, 0.0), visual=cinematic, **extra,
+        )  # fmt: skip
+        self.genv = GroundEnv(self.env, self.gmap, seed=seed)
+        self.walker = WALKERS.get("go1_ppo")(self.env, policy or LIDAR_WALKER)
+        self.adapter = Adapter(adapt)
+        self.gov = SlipGovernor(**dict(ADAPT_REFLEX))
+        self.know = Knowledge(plan_map, costs)
+        self.clf = Classifier(classifier) if nav.know != "straight" else None
+        self.genv.reset(seed=seed)
+        self.dt = float(self.env.dt)
+        self.t = self.work = self.on_bad = 0.0
+        self.falls, self.replans, self._fallen = 0, 0, False
+        self.seen: list = []
+        self.follow = None
+        self.time_on: dict[str, float] = {}
+        if nav.know in ("prior", "both"):
+            self.know.scan_all(self.pic, self.clf, self.rng)
+        self._replan()
+
+    def _replan(self) -> None:
+        from pace.core.geometry import RouteFollower
+
+        x, y = float(self.env.data.qpos[0]), float(self.env.data.qpos[1])
+        if self.nav.know == "straight":
+            pts = np.array([[x, y], [GOAL_X, 0.0]])
+            pts = np.linspace(pts[0], pts[1], 40)
+        else:
+            cost = self.know.cost_grid()
+            pm = self.know.g
+            pts = plan(cost, pm, (x, y), GOAL_X)
+            if getattr(self, "follow", None) is not None:  # keep the route unless clearly worse
+                rest = np.vstack([[x, y], self.route[self.follow.i :]])
+                if route_cost(cost, pm, pts) > SWITCH * route_cost(cost, pm, rest):
+                    return
+        self.route = pts
+        self.follow = RouteFollower(pts)
+        self.follow.LOOKAHEAD_M = 2.5
+        self.replans += 1
+
+    @property
+    def done(self) -> bool:
+        return float(self.env.data.qpos[0]) >= GOAL_X - 0.5
+
+    def yaw(self) -> float:
+        q = self.env.data.qpos
+        return math.atan2(2 * (q[3] * q[6] + q[4] * q[5]), 1 - 2 * (q[5] ** 2 + q[6] ** 2))
+
+    def step(self) -> None:
+        from pace.sim.go1 import FALL_UPRIGHT
+
+        env, d = self.env, self.env.data
+        x, y, yaw = float(d.qpos[0]), float(d.qpos[1]), self.yaw()
+        if self._fallen:  # stood up half a meter along the route
+            self._fallen = False
+            p = self.follow.restart_point(0.5)
+            env.place(float(p[0]), float(p[1]), yaw)
+            self.gov.reset()
+            self.adapter.reset()
+            x, y = float(p[0]), float(p[1])
+        k = int(round(self.t / self.dt))
+        live = self.nav.know in ("camera", "both")
+        if live and k % int(round(0.5 / self.dt)) == 0:
+            self.seen = self.know.camera(self.pic, self.clf, x, y, yaw, self.rng)
+        if live and k % int(round(REPLAN_S / self.dt)) == 0 and k > 0:
+            self._replan()
+        err = (self.follow.target_yaw((x, y)) - yaw + math.pi) % (2 * math.pi) - math.pi
+        f = self.gov.update(self.genv, self.dt)
+        turn = float(np.clip(1.5 * err, -TURN_MAX, TURN_MAX))
+        slow = max(0.3, math.cos(err) ** 2)  # slow down in sharp turns
+        env.set_command((self.speed * f * slow, 0.0, turn))
+        est = self.adapter.update(env)
+        if live and k % 10 == 0:
+            self.know.feel(x, y, est)
+        self.genv.step(self.walker.act())
+        self.t += self.dt
+        self.work += float(np.sum(np.abs(d.actuator_force * d.qvel[env.vj]))) * self.dt
+        g = self.gmap.kinds[self.gmap.at(x, y)]
+        self.time_on[g] = self.time_on.get(g, 0.0) + self.dt
+        if env.upright() < FALL_UPRIGHT:
+            self.falls += 1
+            self._fallen = True
+
+    def run(self, max_s: float = 180.0) -> dict:
+        while not self.done and self.t < max_s:
+            self.step()
+        m = float(self.env.model.body_mass.sum())
+        dist = max(float(self.env.data.qpos[0]), 0.5)
+        out = {"seed": self.seed, "nav": self.nav.name, "reached": self.done,
+               "time_s": self.t, "falls": self.falls, "replans": self.replans,
+               "energy_kj": self.work / 1e3, "cot": self.work / (m * 9.81 * dist),
+               "progress_m": float(self.env.data.qpos[0]), "time_on": self.time_on}  # fmt: skip
+        self.env.close()
+        return out
+
+
+def field_job(job) -> dict:
+    """Worker: ``job = (seed, nav, costs, classifier, adapt, max_s)``."""
+    import torch
+
+    torch.set_num_threads(1)
+    seed, nav, costs, clf, adapt, max_s = job
+    return FieldWalk(seed, nav, costs, clf, adapt).run(max_s)
+
+
+# --- films ----------------------------------------------------------------------------------
+
+
+class FieldPanel(FieldWalk):
+    """``FieldWalk`` for ``pace.film``: the painted field, the route it is following now
+    (orange), the ground it judges risky near it (red dots: over 10 s/m) and,
+    in live modes, the patches the camera just classified (small white dots)."""
+
+    def __init__(self, seed: int, nav: Nav, costs: dict, classifier: str, adapt: str,
+                 payload_kg: float = 110.0):  # fmt: skip
+        super().__init__(seed, nav, costs, classifier, adapt, payload_kg, cinematic=True,
+                         picture=True, cell_m=0.1)  # fmt: skip
+        env = self.env
+        self.model, self.data = env.model, env.data
+        self.track = env.trunk
+        self.camera_m = 1.5 * float(env.CAMERA_M)
+        self.ground_z = env.ground_z
+        self.xy = np.array([[0.0, 0.0], [0.01, 0.0]])  # film's own route line: unused
+        self.k = 0
+
+    def step(self) -> None:
+        super().step()
+        self.k += 1
+
+    @property
+    def route_at_m(self) -> float:
+        return max(0.0, float(self.data.qpos[0]))
+
+    @property
+    def route_m(self) -> float:
+        return GOAL_X
+
+    def draw_extra(self, scene) -> None:
+        import mujoco
+
+        from pace.ground import GroundPanel
+        from pace.play import draw_route
+        from pace.sim.look import _add
+
+        GroundPanel.draw_extra(self, scene)  # puddle water, slipping feet, rolling stones
+        z = lambda x, y: self.ground_z(x, y) + 0.06  # noqa: E731
+        rest = self.route[self.follow.i :] if self.nav.know != "straight" else self.route
+        if len(rest) > 1:
+            pts = np.array([(x, y, z(x, y)) for x, y in rest[::2]])
+            draw_route(scene, pts, rgba=(1.0, 0.55, 0.1, 0.9), width=0.03)
+        if self.nav.know == "straight":
+            return
+        cost = self.know.cost_grid(inflate=False)
+        cx, cy = float(self.data.qpos[0]), float(self.data.qpos[1])
+        s = float(self.env.scale)
+        for x in np.arange(math.floor(cx) - 1, cx + 7, 1.0):
+            for y in np.arange(math.floor(cy) - 4, cy + 4.5, 1.0):
+                r, c = self.know.cell(x, y)
+                if not (0 <= r < cost.shape[0] and 0 <= c < cost.shape[1]):
+                    continue
+                if self.know.votes[r, c].sum() == 0 and self.know.felt[r, c] == 0:
+                    continue
+                if cost[r, c] < 10.0:
+                    continue
+                rgba = (0.95, 0.15, 0.1, 0.7)
+                _add(scene, mujoco.mjtGeom.mjGEOM_CYLINDER, [0.06 * s, 0.004, 0],
+                     [x, y, z(x, y)], rgba)  # fmt: skip
+        for x, y in self.seen[::2]:
+            _add(scene, mujoco.mjtGeom.mjGEOM_SPHERE, [0.025 * s] * 3, [x, y, z(x, y)],
+                 (1.0, 1.0, 1.0, 0.8))  # fmt: skip
+
+    def hud_rows(self) -> list[tuple[str, str, tuple]]:
+        from pace.ground import GroundPanel
+
+        rows = GroundPanel.hud_rows(self)
+        rows.insert(0, ("navigation", self.nav.name.replace(" route", ""), (255, 255, 255)))
+        if self.nav.know != "straight":
+            x, y = float(self.data.qpos[0]), float(self.data.qpos[1])
+            yaw = self.yaw()
+            k = self.know.kind[self.know.cell(x + 2 * math.cos(yaw), y + 2 * math.sin(yaw))]
+            from pace.sim.ground import GROUNDS, KINDS
+
+            ahead = GROUNDS[KINDS[k]].label if k >= 0 else "not seen yet"
+            rows.insert(1, ("2 m ahead", ahead, (255, 255, 255)))
+        return rows
+
+    def close(self) -> None:
+        self.env.close()

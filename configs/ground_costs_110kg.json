@@ -1,0 +1,217 @@
+{
+ "status": "SIMULATION ONLY, PRELIMINARY: heavy carrier (go1_hl_cool) 110 kg, lidar walker + estimate-driven slip reflex, 20 walks of 20 s per ground, seeds 300-319",
+ "made_by": "pace.ground_nav.terrain_table on pace.ground.walk rows (uniform grounds)",
+ "c_fall_s": 300.0,
+ "grounds": {
+  "clay": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.00415294509860127,
+   "speed_mps": 0.30099121715358224,
+   "cot": 1.3209853066696322,
+   "cost_s_per_m": 4.568239608461398
+  },
+  "firm": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0017118254220988137,
+   "speed_mps": 0.7302146491477008,
+   "cot": 0.6735495749252283,
+   "cost_s_per_m": 1.883007964308695
+  },
+  "grass": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0042659771444881825,
+   "speed_mps": 0.29301610338326617,
+   "cot": 1.3343228880164772,
+   "cost_s_per_m": 4.692574858937001
+  },
+  "gravel": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.002535571786741386,
+   "speed_mps": 0.4929854506728241,
+   "cot": 0.8333158119133608,
+   "cost_s_per_m": 2.7891289654155242
+  },
+  "ice": {
+   "walks": 20,
+   "fall_rate": 0.85,
+   "falls_per_m": 0.22879323157438353,
+   "speed_mps": 0.3393784430054129,
+   "cot": 2.974816794913523,
+   "cost_s_per_m": 71.58453258087422
+  },
+  "loose_rock": {
+   "walks": 20,
+   "fall_rate": 0.4,
+   "falls_per_m": 0.068692724406215,
+   "speed_mps": 0.3794863448617069,
+   "cot": 1.9695551335222818,
+   "cost_s_per_m": 23.242958252599234
+  },
+  "moss": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.003620186600473128,
+   "speed_mps": 0.34528606891054603,
+   "cot": 1.0629077749086422,
+   "cost_s_per_m": 3.982205260520441
+  },
+  "mud": {
+   "walks": 20,
+   "fall_rate": 0.25,
+   "falls_per_m": 0.07029768235504141,
+   "speed_mps": 0.2983233421416884,
+   "cot": 2.0533319317556247,
+   "cost_s_per_m": 24.441372274611236
+  },
+  "puddle": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.004337320019663877,
+   "speed_mps": 0.2881963964690043,
+   "cot": 1.4441390977540398,
+   "cost_s_per_m": 4.771052021630264
+  },
+  "sand": {
+   "walks": 20,
+   "fall_rate": 0.1,
+   "falls_per_m": 0.02840358457936069,
+   "speed_mps": 0.2585404198384632,
+   "cot": 1.9427096564559303,
+   "cost_s_per_m": 12.38894253602912
+  },
+  "snow": {
+   "walks": 20,
+   "fall_rate": 0.45,
+   "falls_per_m": 0.15247125798874273,
+   "speed_mps": 0.321310004354987,
+   "cot": 2.1569037108512994,
+   "cost_s_per_m": 48.85363654338498
+  },
+  "wet_grass": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.004595325385314774,
+   "speed_mps": 0.2720155582441691,
+   "cot": 1.642264365665452,
+   "cost_s_per_m": 5.054857923846252
+  },
+  "wet_rock": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0018386929503112156,
+   "speed_mps": 0.6798307459592021,
+   "cot": 0.6946242678326,
+   "cost_s_per_m": 2.0225622453423373
+  }
+ },
+ "as_trained": {
+  "clay": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0018180027694299928,
+   "speed_mps": 0.6875677094770977,
+   "cot": 0.8674850722985779,
+   "cost_s_per_m": 1.9998030463729917
+  },
+  "firm": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0016815022049001794,
+   "speed_mps": 0.7433829086618442,
+   "cot": 0.6697956557070492,
+   "cost_s_per_m": 1.8496524253901976
+  },
+  "grass": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0019157746094762256,
+   "speed_mps": 0.6524775899090505,
+   "cot": 1.018373498342664,
+   "cost_s_per_m": 2.1073520704238478
+  },
+  "gravel": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0017036839573052356,
+   "speed_mps": 0.7337041560085826,
+   "cot": 0.6910728613681804,
+   "cost_s_per_m": 1.8740523530357591
+  },
+  "ice": {
+   "walks": 20,
+   "fall_rate": 1.0,
+   "falls_per_m": 0.3793315462291287,
+   "speed_mps": 0.6462533080724367,
+   "cot": 2.6037778673576044,
+   "cost_s_per_m": 115.346844729322
+  },
+  "loose_rock": {
+   "walks": 20,
+   "fall_rate": 1.0,
+   "falls_per_m": 0.22752186342731479,
+   "speed_mps": 0.6587652882213801,
+   "cot": 2.0871226516349566,
+   "cost_s_per_m": 69.77455036422843
+  },
+  "moss": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0016549753616954801,
+   "speed_mps": 0.7552982533343618,
+   "cot": 0.7169027691944414,
+   "cost_s_per_m": 1.8204728978650284
+  },
+  "mud": {
+   "walks": 20,
+   "fall_rate": 0.85,
+   "falls_per_m": 0.29998595283277313,
+   "speed_mps": 0.6346662441028823,
+   "cot": 1.3391916944235662,
+   "cost_s_per_m": 91.57141715099485
+  },
+  "puddle": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.001868482167054568,
+   "speed_mps": 0.6689922023556003,
+   "cot": 0.9533847710075842,
+   "cost_s_per_m": 2.0553303837600247
+  },
+  "sand": {
+   "walks": 20,
+   "fall_rate": 0.25,
+   "falls_per_m": 0.03797718162090646,
+   "speed_mps": 0.5091091430232273,
+   "cot": 1.829951910338834,
+   "cost_s_per_m": 13.357369848938045
+  },
+  "snow": {
+   "walks": 20,
+   "fall_rate": 1.0,
+   "falls_per_m": 0.4794465700967673,
+   "speed_mps": 0.6581644191661993,
+   "cot": 1.3617615057019499,
+   "cost_s_per_m": 145.35334821029267
+  },
+  "wet_grass": {
+   "walks": 20,
+   "fall_rate": 0.35,
+   "falls_per_m": 0.045864082614325376,
+   "speed_mps": 0.45644807770462137,
+   "cot": 2.7071416042936365,
+   "cost_s_per_m": 15.950054473029756
+  },
+  "wet_rock": {
+   "walks": 20,
+   "fall_rate": 0.0,
+   "falls_per_m": 0.0016700934603752328,
+   "speed_mps": 0.7484611069126351,
+   "cot": 0.6638380498971175,
+   "cost_s_per_m": 1.8371028064127561
+  }
+ }
+}

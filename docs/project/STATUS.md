@@ -699,6 +699,18 @@ link, so phase 2 was not run on it. Estimate-driven reflex on the original walke
 30.4 → 27.0 %, surfaces 19 → 16 %, edges 41 → 30 %, slopes 45 → 48 %, speed 0.45 → 0.37 m/s.
 Same reflex with perfect ground knowledge, 10 seeds: 25.6 %. Still falling: ice (70 %),
 loose rock, 10° wet-grass and mud ramps, downhill sand (slower made it worse there).
+Terrain-aware walking (`pace.ground_nav`, `pace ground-nav table|classifier|trials`,
+GROUND_CHAOS.md 4c), 110 kg, walker + estimate reflex. Per-terrain trials (20 walks each,
+seeds 300-319): falls ice 85 %, snow 45, loose rock 40, mud 25, sand 10, all others 0;
+cost per meter (time + 300 s per fall): firm 1.9 s/m, wet rock 2.0, gravel 2.8, moss 4.0,
+clay 4.6, grass 4.7, puddle 4.8, wet grass 5.1, sand 12, loose rock 23, mud 24, snow 49, ice 72.
+Camera ground classifier (painted sim textures, much easier than real images): 80 % right on
+6 unseen fields (ice taken for snow 30 %, mud for clay 21 %, loose rock for gravel 19 %).
+Crossing 20 fresh random fields (seeds 20-39; tuned on 10-19): falls per crossing straight
+3.05, prior-scan route 1.05, prior scan + live camera 1.2, live camera alone 3.4 (4 m view: it
+finds bad ground too late and turns more); crossings without a fall 10 / 65 / 60 / 30 %; time
+79 / 71 / 71 / 87 s; energy 80 / 66 / 67 / 85 kJ. Time on ice, snow, mud, loose rock or sand:
+41 / 9 / 9 / 16 %.
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
