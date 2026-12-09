@@ -26,6 +26,7 @@ textures, far easier than real camera images. Simulation only."""
 
 from __future__ import annotations
 
+import functools
 import heapq
 import json
 import math
@@ -135,14 +136,18 @@ class Picture:
         """``PATCH_PX`` square RGB float patch (0-1) of the ground centred at world (x, y), as a
         camera would see it after projecting to the ground plane (with random exposure, white
         balance, sensor noise and blur when ``rng`` is given)."""
-        from PIL import Image
 
         n = self.img.shape[0]
         half = int(PATCH_M * PX_PER_M / 2)
         c = int((x + self.x0 + self.half) * PX_PER_M)
         r = int((y + self.half) * PX_PER_M)
         r0, c0 = np.clip(r - half, 0, n - 2 * half), np.clip(c - half, 0, n - 2 * half)
-        crop = self.img[r0 : r0 + 2 * half, c0 : c0 + 2 * half]
+        return self._finish(self.img[r0 : r0 + 2 * half, c0 : c0 + 2 * half], rng)
+
+    @staticmethod
+    def _finish(crop: np.ndarray, rng) -> np.ndarray:
+        from PIL import Image
+
         p = np.asarray(Image.fromarray(crop).resize((PATCH_PX, PATCH_PX)), np.float32) / 255
         if rng is not None:
             p = p * rng.uniform(0.7, 1.3) * rng.uniform(0.92, 1.08, 3)
@@ -243,9 +248,10 @@ class Classifier:
         """(n, kinds) probabilities of each ground type for each patch."""
         import torch
 
-        with torch.no_grad():
-            x = torch.as_tensor(np.asarray(patches)).permute(0, 3, 1, 2)
-            return torch.softmax(self.net(x), 1).numpy()
+        x = torch.as_tensor(np.asarray(patches)).permute(0, 3, 1, 2)
+        with torch.no_grad():  # in batches: a whole site at once would not fit in memory
+            out = [torch.softmax(self.net(x[i : i + 4096]), 1) for i in range(0, len(x), 4096)]
+        return torch.cat(out).numpy() if out else np.zeros((0, len(self.kinds)), np.float32)
 
     def __call__(self, patches: np.ndarray) -> np.ndarray:
         if len(patches) == 0:
@@ -364,12 +370,25 @@ class Knowledge:
         return maximum_filter(c, size=w)  # the robot's whole width must cross the cell
 
 
-def plan(cost: np.ndarray, gmap, start_xy, goal_x: float, y_lim: float = 6.0) -> np.ndarray:
+def here_cost(know, x: float, y: float) -> float:
+    """The known (uninflated) cost of the cell at world (x, y); 0 off the map."""
+    r, c = know.cell(x, y)
+    if not (0 <= r < know.kind.shape[0] and 0 <= c < know.kind.shape[1]):
+        return 0.0
+    v = know.votes[r, c]
+    cost = float(v @ know.cost_of / v.sum()) if v.sum() > 0 else know.unknown_cost
+    return max(cost, float(know.felt[r, c]))
+
+
+def plan(cost: np.ndarray, gmap, start_xy, goal_x: float, y_lim: float = 6.0,
+         y_range: tuple | None = None) -> np.ndarray:  # fmt: skip
     """Least-cost route (Dijkstra, 8 neighbours, edge cost = mean cell cost x length) from
     ``start_xy`` to any cell at ``goal_x`` with ``|y| <= y_lim``; world (x, y) points."""
     nr, nc = cost.shape
     h = gmap.cell_m
-    rows_ok = np.abs(gmap.y0 + (np.arange(nr) + 0.5) * h) <= y_lim
+    ys = gmap.y0 + (np.arange(nr) + 0.5) * h
+    lo, hi = y_range if y_range is not None else (-y_lim, y_lim)
+    rows_ok = (ys >= lo) & (ys <= hi)
     gc = int((goal_x - gmap.x0) / h)
     dist = np.full(cost.shape, np.inf)
     prev = -np.ones(cost.shape + (2,), int)
@@ -455,11 +474,8 @@ class FieldWalk:
 
         self.seed, self.nav, self.speed = seed, nav, SPEED
         self.rng = np.random.default_rng(seed + 77)
-        self.gmap = field_map(seed, cell_m=cell_m)  # what the feet stand on
-        plan_map = field_map(seed) if cell_m != 0.25 else self.gmap  # the planner's grid
-        tile = field_tile()
-        self.pic = Picture(self.gmap, tile, seed=seed)
-        extra = {"floor_picture": self.pic.img} if picture else {}
+        plan_map, tile, floor = self._world(seed, cell_m, picture)
+        extra = {"floor_picture": floor} if picture else {}
         if RATED_SCALE != 1.0:
             from pace.registry import HL_COOL_RATED_NM
 
@@ -469,6 +485,7 @@ class FieldWalk:
             payload_layout="panniers", noise=True, height_scan=True, cinematic=cinematic,
             command=(SPEED, 0.0, 0.0), visual=cinematic, **extra,
         )  # fmt: skip
+        self.tile = tile
         self.genv = GroundEnv(self.env, self.gmap, seed=seed)
         self.walker = WALKERS.get("go1_ppo")(self.env, policy or LIDAR_WALKER)
         self.adapter = Adapter(adapt)
@@ -489,21 +506,41 @@ class FieldWalk:
         self.seen: list = []
         self.follow = None
         self.time_on: dict[str, float] = {}
+        self.trace: list[tuple] = []
         if nav.know in ("prior", "both"):
             self.know.scan_all(self.pic, self.clf, self.rng, views=SCAN_VIEWS)
+        self.extra_cost = self._extra_cost(plan_map)
         self._replan()
+
+    goal_x, y_range = GOAL_X, None
+
+    def _world(self, seed: int, cell_m: float, picture: bool):
+        """Sets ``self.gmap`` (what the feet stand on) and ``self.pic`` (what the camera sees);
+        returns the planner's grid, the terrain tile and the floor picture."""
+        self.gmap = field_map(seed, cell_m=cell_m)
+        plan_map = field_map(seed) if cell_m != 0.25 else self.gmap
+        tile = field_tile()
+        self.pic = Picture(self.gmap, tile, seed=seed)
+        return plan_map, tile, self.pic.img
+
+    def _extra_cost(self, plan_map) -> np.ndarray | float:
+        """Cost (s/m) the planner adds to the ground's own (the field is flat: none)."""
+        return 0.0
+
+    def _straight(self, x: float, y: float) -> np.ndarray:
+        """The ground-blind route."""
+        return np.linspace([x, y], [GOAL_X, 0.0], 40)
 
     def _replan(self) -> None:
         from pace.core.geometry import RouteFollower
 
         x, y = float(self.env.data.qpos[0]), float(self.env.data.qpos[1])
         if self.nav.know == "straight":
-            pts = np.array([[x, y], [GOAL_X, 0.0]])
-            pts = np.linspace(pts[0], pts[1], 40)
+            pts = self._straight(x, y)
         else:
-            cost = self.know.cost_grid()
+            cost = self.know.cost_grid() + self.extra_cost
             pm = self.know.g
-            pts = plan(cost, pm, (x, y), GOAL_X, y_lim=Y_LIM)
+            pts = plan(cost, pm, (x, y), self.goal_x, y_lim=Y_LIM, y_range=self.y_range)
             if getattr(self, "follow", None) is not None:  # keep the route unless clearly worse
                 rest = np.vstack([[x, y], self.route[self.follow.i :]])
                 if route_cost(cost, pm, pts) > SWITCH * route_cost(cost, pm, rest):
@@ -515,7 +552,7 @@ class FieldWalk:
 
     @property
     def done(self) -> bool:
-        return float(self.env.data.qpos[0]) >= GOAL_X - 0.5
+        return float(self.env.data.qpos[0]) >= self.goal_x - 0.5
 
     def heat(self) -> float:
         """Hottest motor's running RMS torque as a share of its rated torque (1 = derates)."""
@@ -557,15 +594,9 @@ class FieldWalk:
         elif h > HEAT_SLOW:
             k_h = 1.0 - 0.5 * (h - HEAT_SLOW) / max(HEAT_STOP - HEAT_SLOW, 1e-6)
             v_cmd, cap = v_cmd * k_h, cap * k_h
-        if self.nav.know != "straight":
-            r, c = self.know.cell(x, y)
-            here = (
-                self.know.cost_grid(inflate=False)[r, c]
-                if 0 <= r < self.know.kind.shape[0] and 0 <= c < self.know.kind.shape[1]
-                else 0.0
-            )
-            if here > SOFT_TURN_COST:  # on soft or slick ground: no sharp turns
-                cap = min(cap, SOFT_TURN_MAX)
+        soft = self.nav.know != "straight" and SOFT_TURN_COST < 1e9
+        if soft and here_cost(self.know, x, y) > SOFT_TURN_COST:  # soft/slick: no sharp turns
+            cap = min(cap, SOFT_TURN_MAX)
         turn = float(np.clip(1.5 * err, -cap, cap))
         env.set_command((v_cmd, 0.0, turn))
         est = self.adapter.update(env)
@@ -580,6 +611,8 @@ class FieldWalk:
         self.work += float(np.sum(np.abs(d.actuator_force * d.qvel[env.vj]))) * self.dt
         g = self.gmap.kinds[self.gmap.at(x, y)]
         self.time_on[g] = self.time_on.get(g, 0.0) + self.dt
+        if k % int(round(0.25 / self.dt)) == 0:  # where it was, for maps
+            self.trace.append((round(self.t, 3), round(x, 3), round(y, 3), self.falls))
         if env.upright() < FALL_UPRIGHT:
             self.falls += 1
             self._fallen = True
@@ -603,7 +636,8 @@ class FieldWalk:
                "energy_kj": self.work / 1e3, "cot": self.work / (m * 9.81 * dist),
                "progress_m": float(self.env.data.qpos[0]), "time_on": self.time_on,
                "fall_log": self.fall_log, "cool_s": self.cool_s,
-               "max_heat": float(getattr(self, "max_heat", 0.0))}  # fmt: skip
+               "max_heat": float(getattr(self, "max_heat", 0.0)),
+               "trace": self.trace}  # fmt: skip
         self.env.close()
         return out
 
@@ -615,6 +649,140 @@ def field_job(job) -> dict:
     torch.set_num_threads(1)
     seed, nav, costs, clf, adapt, max_s = job
     return FieldWalk(seed, nav, costs, clf, adapt, payload_kg=PAYLOAD_KG).run(max_s)
+
+
+# --- job A over the Quincy lidar ------------------------------------------------------------
+JOB_KM = dict(firm_share=0.45, blob_m=(2.5, 7.0))  # ground blobs painted along job A
+JOB_Y = (-12.0, 52.0)  # m: the strip either side of job A's slope route that gets ground types
+JOB_WIN_M = 64.0  # camera-picture windows for the prior scan (48 px/m each)
+JOB_FLOOR_PX_PER_M = 10.0  # the film's floor picture (the whole 380 m patch)
+JOB_BAND_M = 8.0  # the ground planner stays within this of the site's slope route ...
+JOB_BAND_S = 500.0  # ... (cost added outside it, s/m): off it, unpriced slopes tip the carrier
+JOB_OFF_S = 15.0  # s/m added per meter away from the slope route inside the band
+
+
+@functools.cache
+def job_a():
+    """Job A's terrain and least-cost (slope-only) route (``pace.play.quincy_job``)."""
+    from pace.play import quincy_job
+
+    tile, xy, _ = quincy_job("A", "least_cost")
+    return tile, xy
+
+
+def job_map(seed: int):
+    """Ground blobs of every type along job A (world meters, robot start = origin)."""
+    import dataclasses
+
+    from pace.sim.ground import GroundMap
+
+    _, xy = job_a()
+    goal = float(xy[-1, 0])
+    g = GroundMap.patchwork(np.random.default_rng(seed), start_m=1.0, cell_m=0.25,
+                            length_m=goal + 8.0, width_m=JOB_Y[1] - JOB_Y[0], x0=-3.0,
+                            **JOB_KM)  # fmt: skip
+    g = dataclasses.replace(g, y0=JOB_Y[0], name="job_a")
+    x, _ = g._xy()
+    g.grid[x > goal - 2.0] = 0
+    return g
+
+
+class JobPicture(Picture):
+    """The painted ground along job A for the camera: square windows at ``PX_PER_M`` (the whole
+    380 m patch at that resolution would not fit in memory)."""
+
+    def __init__(self, gmap, seed: int = 0):
+        import dataclasses
+        from types import SimpleNamespace
+
+        from pace.sim.ground import ground_image
+
+        s = JOB_WIN_M
+        self.cy = 0.5 * (JOB_Y[0] + JOB_Y[1])
+        self.x_lo = gmap.x0
+        span = gmap.grid.shape[1] * gmap.cell_m
+        self.cxs = [self.x_lo + s / 2 + s * k for k in range(int(math.ceil(span / s)))]
+        win = SimpleNamespace(size_m=s, half_m=s / 2)
+        shifted = dataclasses.replace(gmap, y0=gmap.y0 - self.cy)
+        self.imgs = [ground_image(shifted, win, -cx, px_per_m=PX_PER_M, seed=seed + k)
+                     for k, cx in enumerate(self.cxs)]  # fmt: skip
+
+    def patch(self, x: float, y: float, rng=None) -> np.ndarray:
+        k = int(np.clip((x - self.x_lo) // JOB_WIN_M, 0, len(self.cxs) - 1))
+        img, n = self.imgs[k], self.imgs[k].shape[0]
+        half = int(PATCH_M * PX_PER_M / 2)
+        c = int((x - self.cxs[k] + JOB_WIN_M / 2) * PX_PER_M)
+        r = int((y - self.cy + JOB_WIN_M / 2) * PX_PER_M)
+        r0, c0 = np.clip(r - half, 0, n - 2 * half), np.clip(c - half, 0, n - 2 * half)
+        return self._finish(img[r0 : r0 + 2 * half, c0 : c0 + 2 * half], rng)
+
+
+class JobWalk(FieldWalk):
+    """``FieldWalk`` on job A over the Quincy lidar: the ground blobs of ``job_map(seed)``
+    painted along the route. The planner adds the slope price of the site route planner
+    (``pace.play.illustrative_risk``, a stand-in curve) to the ground's cost; the ground-blind
+    walk ("straight") follows the slope-only least-cost route. The ground planner works inside
+    a band of ``JOB_BAND_M`` around that route: the site planner picks the corridor from the
+    lidar slopes, the ground scan picks the footing inside it."""
+
+    y_range = JOB_Y
+
+    def _world(self, seed: int, cell_m: float, picture: bool):
+        from pace.sim.go1 import START_MARGIN_M
+        from pace.sim.ground import ground_image
+
+        tile, xy = job_a()
+        self.goal_x = float(xy[-1, 0])
+        self.gmap = job_map(seed)  # 0.25 m at any cell_m: films walk exactly like trials
+        self.pic = JobPicture(self.gmap, seed) if self.nav.know != "straight" else None
+        floor = None
+        if picture:
+            floor = ground_image(self.gmap, tile, -tile.half_m + START_MARGIN_M,
+                                 px_per_m=JOB_FLOOR_PX_PER_M, seed=seed)  # fmt: skip
+        return self.gmap, tile, floor
+
+    def _extra_cost(self, plan_map) -> np.ndarray:
+        from pace.play import ROUTE_CELL_M, illustrative_risk
+        from pace.sim.go1 import start_x
+
+        x, y = plan_map._xy()
+        t = self.tile
+        x = x + start_x(t, "west")
+        h = ROUTE_CELL_M / 2
+        gx = (t.height_at(x + h, y) - t.height_at(x - h, y)) / ROUTE_CELL_M
+        gy = (t.height_at(x, y + h) - t.height_at(x, y - h)) / ROUTE_CELL_M
+        p = illustrative_risk(np.degrees(np.arctan(np.hypot(gx, gy))))
+        cost = C_FALL_S * -np.log1p(-p) / ROUTE_CELL_M
+        from scipy.ndimage import distance_transform_edt
+
+        _, xy = job_a()  # the site planner's route, densified onto the grid
+        s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))])
+        u = np.arange(0.0, s[-1], plan_map.cell_m / 2)
+        px, py = np.interp(u, s, xy[:, 0]), np.interp(u, s, xy[:, 1])
+        on = np.ones(plan_map.grid.shape, bool)
+        r = ((py - plan_map.y0) / plan_map.cell_m).astype(int)
+        c = ((px - plan_map.x0) / plan_map.cell_m).astype(int)
+        ok = (r >= 0) & (r < on.shape[0]) & (c >= 0) & (c < on.shape[1])
+        on[r[ok], c[ok]] = False
+        off = distance_transform_edt(on) * plan_map.cell_m
+        return cost + JOB_OFF_S * np.minimum(off, JOB_BAND_M) + JOB_BAND_S * (off > JOB_BAND_M)
+
+    def _straight(self, x: float, y: float) -> np.ndarray:
+        _, xy = job_a()
+        return np.vstack([[x, y], xy[1:]])
+
+
+def job_walk(job) -> dict:
+    """Worker: ``job = (seed, nav, costs, classifier, adapt, max_s)`` on job A."""
+    import torch
+
+    torch.set_num_threads(1)
+    seed, nav, costs, clf, adapt, max_s = job
+    w = JobWalk(seed, nav, costs, clf, adapt, payload_kg=PAYLOAD_KG)
+    route = w.route.copy()
+    out = w.run(max_s)
+    out["route"] = route.tolist()
+    return out
 
 
 # --- films ----------------------------------------------------------------------------------
@@ -647,7 +815,7 @@ class FieldPanel(FieldWalk):
 
     @property
     def route_m(self) -> float:
-        return GOAL_X
+        return self.goal_x
 
     def draw_extra(self, scene) -> None:
         import mujoco
@@ -664,17 +832,17 @@ class FieldPanel(FieldWalk):
             draw_route(scene, pts, rgba=(1.0, 0.55, 0.1, 0.9), width=0.03)
         if self.nav.know == "straight":
             return
-        cost = self.know.cost_grid(inflate=False)
+        shape = self.know.kind.shape
         cx, cy = float(self.data.qpos[0]), float(self.data.qpos[1])
         s = float(self.env.scale)
         for x in np.arange(math.floor(cx) - 1, cx + 7, 1.0):
             for y in np.arange(math.floor(cy) - 4, cy + 4.5, 1.0):
                 r, c = self.know.cell(x, y)
-                if not (0 <= r < cost.shape[0] and 0 <= c < cost.shape[1]):
+                if not (0 <= r < shape[0] and 0 <= c < shape[1]):
                     continue
                 if self.know.votes[r, c].sum() == 0 and self.know.felt[r, c] == 0:
                     continue
-                if cost[r, c] < 10.0:
+                if here_cost(self.know, x, y) < 10.0:
                     continue
                 rgba = (0.95, 0.15, 0.1, 0.7)
                 _add(scene, mujoco.mjtGeom.mjGEOM_CYLINDER, [0.06 * s, 0.004, 0],

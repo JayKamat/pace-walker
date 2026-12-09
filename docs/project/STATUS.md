@@ -723,6 +723,14 @@ x1.5 the same). 100 kg with today's motors: 0.80. The 7 falls left at x1.15 are 
 or gravel the map knew about (no way round, or a cut corner), all while turning at the cap.
 Camera classifier v2 (width 32, 48 training fields, 14 epochs): 90.6 % on 6 unseen fields
 (v1 80 %); weakest clay 74 % (taken for mud, the safe direction).
+Job A with ground types (SIMULATION ONLY, PRELIMINARY, one painted layout, one run each;
+`pace.ground_nav.JobWalk`): random 2.5-7 m blobs of the 13 grounds (45 % firm) along the
+Quincy job A route, 110 kg. Prior-scan route (ground cost + slope price, soft 8 m corridor
+around the slope route) vs ground-blind slope route with the estimate reflex. With knee cooling
++15 % (what-if): falls 25 vs 24, time 575 vs 931 s, energy 819 vs 963 kJ. Today's motors: 101 vs
+68 falls, 873 vs 742 s. The ground cost table was measured on flat ground; on 7-12 degree hills
+moss, wet grass and puddles tip the carrier too, so detours off the slope route add falls.
+Unconfined, the ground planner left the slope corridor and fell 145 times (cooled).
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)
