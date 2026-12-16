@@ -1,0 +1,121 @@
+job,route,gait,load_frac,seed,reached,time_min,falls,stalls,route_m,walked_m,assisted_m,unaided_frac,plan_p_fall,speed_mps,noise,events,payload_kg,clean
+A,least_cost,go1_go1_finetuned,0.5847953216374269,0,True,10.43,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,1,True,10.39,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,2,True,10.48,0,0,393.2,381.0,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,3,True,10.42,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,4,True,10.36,0,0,393.2,381.5,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,5,True,10.47,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,6,True,10.43,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,7,True,10.53,0,0,393.2,381.8,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,8,True,10.48,0,0,393.2,381.6,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,9,True,10.42,0,0,393.2,381.5,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,10,True,10.42,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,11,True,10.39,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,12,True,10.51,0,0,393.2,381.5,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,13,True,10.39,0,0,393.2,381.1,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,14,True,10.41,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,15,True,10.43,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,16,True,10.37,1,0,393.2,379.7,2.8,0.993,0.0702,0.6,True,"[('fall', 53.4, 49.6, 8.4)]",50,False
+A,least_cost,go1_go1_finetuned,0.5847953216374269,17,True,10.51,0,0,393.2,381.7,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,18,True,10.39,0,0,393.2,381.0,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,19,True,10.41,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,20,True,10.44,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,21,True,10.35,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,22,True,10.55,0,0,393.2,382.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,23,True,10.45,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,24,True,10.43,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,25,True,10.47,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,26,True,10.41,0,0,393.2,381.0,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,27,True,10.47,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,28,True,10.44,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,29,True,10.43,0,0,393.2,381.1,0.0,1.0,0.0702,0.6,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,0,True,9.03,0,0,393.2,380.7,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,1,True,9.03,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,2,True,9.11,0,0,393.2,381.3,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,3,True,9.03,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,4,True,9.12,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,5,True,9.15,0,0,393.2,382.1,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,6,True,9.07,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,7,True,9.14,0,0,393.2,381.4,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,8,True,9.02,0,0,393.2,380.3,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,9,True,9.01,0,0,393.2,380.4,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,10,True,9.16,0,0,393.2,382.4,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,11,True,9.04,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,12,True,9.27,1,1,393.2,379.3,5.7,0.986,0.0702,0.7,True,"[('fall', 59.0, 53.7, 9.7), ('stall', 380.7, 349.6, 4.9)]",50,False
+A,least_cost,go1_go1_finetuned,0.5847953216374269,13,True,9.04,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,14,True,9.21,0,0,393.2,383.1,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,15,True,9.05,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,16,True,9.06,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,17,True,9.06,0,0,393.2,381.2,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,18,True,9.07,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,19,True,9.06,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,20,True,9.01,1,0,393.2,378.6,2.8,0.993,0.0702,0.7,True,"[('fall', 56.2, 51.1, 9.8)]",50,False
+A,least_cost,go1_go1_finetuned,0.5847953216374269,21,True,9.02,0,0,393.2,380.6,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,22,True,9.04,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,23,True,9.04,0,0,393.2,381.0,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,24,True,9.04,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,25,True,8.98,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,26,True,9.05,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,27,True,9.27,0,0,393.2,383.3,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,28,True,9.04,0,0,393.2,381.1,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.5847953216374269,29,True,9.1,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],50,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,0,True,10.91,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,1,True,10.92,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,2,True,10.89,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,3,True,10.81,1,0,393.2,379.5,2.0,0.995,0.0702,0.6,True,"[('fall', 71.9, 66.3, 13.4)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,4,True,10.84,0,0,393.2,381.0,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,5,True,10.86,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,6,True,10.79,1,0,393.2,377.9,2.8,0.993,0.0702,0.6,True,"[('fall', 380.7, 348.6, 5.9)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,7,True,10.95,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,8,True,10.9,0,0,393.2,381.4,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,9,True,11.09,1,2,393.2,377.6,8.5,0.978,0.0702,0.6,True,"[('stall', 53.4, 50.4, 8.1), ('fall', 59.0, 54.0, 10.4), ('stall', 377.9, 348.4, 6.4)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,10,True,10.89,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,11,True,10.86,0,0,393.2,380.8,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,12,True,10.83,0,0,393.2,380.7,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,13,True,10.8,0,0,393.2,380.7,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,14,True,10.94,0,0,393.2,381.5,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,15,True,10.83,0,0,393.2,381.0,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,16,True,10.84,0,0,393.2,380.8,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,17,True,10.89,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,18,True,10.89,0,0,393.2,381.3,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,19,True,11.09,0,0,393.2,382.8,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,20,True,11.13,0,0,393.2,382.5,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,21,True,10.95,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,22,True,10.86,0,0,393.2,381.1,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,23,True,10.84,0,0,393.2,381.1,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,24,True,10.85,0,0,393.2,381.1,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,25,True,11.08,1,0,393.2,380.2,2.8,0.993,0.0702,0.6,True,"[('fall', 59.0, 53.3, 10.2)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,26,True,10.83,0,0,393.2,380.8,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,27,True,10.89,0,0,393.2,381.0,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,28,True,10.87,0,0,393.2,381.2,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,29,True,10.9,0,0,393.2,381.1,0.0,1.0,0.0702,0.6,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,0,True,9.43,0,0,393.2,380.7,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,1,True,9.57,1,0,393.2,381.5,2.8,0.993,0.0702,0.7,True,"[('fall', 377.9, 347.7, 6.0)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,2,True,9.49,0,0,393.2,381.1,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,3,True,9.38,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,4,True,9.39,0,0,393.2,380.7,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,5,True,9.57,1,0,393.2,380.0,2.8,0.993,0.0702,0.7,True,"[('fall', 59.0, 52.7, 10.6)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,6,True,9.51,0,0,393.2,381.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,7,True,9.47,0,0,393.2,381.0,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,8,True,9.48,0,0,393.2,381.3,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,9,True,9.51,1,0,393.2,380.3,2.8,0.993,0.0702,0.7,True,"[('fall', 56.2, 52.1, 10.3)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,10,True,9.45,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,11,True,9.39,0,0,393.2,380.7,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,12,True,9.42,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,13,True,9.39,0,0,393.2,380.9,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,14,True,9.44,0,0,393.2,381.2,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,15,True,9.39,0,0,393.2,380.5,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,16,True,9.51,0,0,393.2,382.1,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,17,True,9.4,0,0,393.2,380.7,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,18,True,9.46,0,0,393.2,381.1,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,19,True,9.45,0,0,393.2,381.5,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,20,True,9.47,0,0,393.2,381.5,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,21,True,9.37,1,0,393.2,378.3,2.8,0.993,0.0702,0.7,True,"[('fall', 59.0, 53.6, 9.7)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,22,True,9.43,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,23,True,9.39,0,0,393.2,380.7,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,24,True,9.39,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,25,True,9.44,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,26,True,9.43,0,0,393.2,380.5,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,27,True,9.66,0,1,393.2,377.7,2.8,0.993,0.0702,0.7,True,"[('stall', 380.7, 348.9, 5.9)]",55,False
+A,least_cost,go1_go1_finetuned,0.6432748538011696,28,True,9.43,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True
+A,least_cost,go1_go1_finetuned,0.6432748538011696,29,True,9.37,0,0,393.2,380.8,0.0,1.0,0.0702,0.7,True,[],55,True

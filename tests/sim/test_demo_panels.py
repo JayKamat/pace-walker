@@ -64,6 +64,9 @@ def test_lineup_panels_walk_and_stand():
 
     if not Path(GO1_WALKER).exists():
         pytest.skip("fine-tuned Go1 walker checkpoint not on this machine (runs/ is local)")
+    missing = [b.model_xml for b in LINEUP if b.model_xml and not Path(b.model_xml).exists()]
+    if missing:
+        pytest.skip("lineup robots not fetched from Menagerie (see README, Watch it)")
 
     walker = BotPanel(next(b for b in LINEUP if b.robot == "go1"))
     still = BotPanel(next(b for b in LINEUP if b.kind == "static"))

@@ -1,0 +1,24 @@
+{
+  "name": "go1_finetune",
+  "run_id": "20261114_153449_go1_finetune",
+  "started": "2026-11-14T15:34:49",
+  "command": "pace run configs/experiments/go1_finetune.yaml robot=anymal_c init=scratch iterations=4000 num_envs=512 workers=14 flat_share=1.0 loads=[0.0, 0.0] entropy=0.005 init_std=0.3 eval_every=500 eval_patches=12",
+  "git_commit": "db882f373e51d1849edddeb6abf1758bd5b6c408",
+  "git_dirty": true,
+  "python": "3.12.14",
+  "platform": "Darwin arm64",
+  "packages": {
+    "pace": "0.1.0",
+    "mujoco": "3.17.0",
+    "gymnasium": "1.4.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.0",
+    "torch": "2.15.0",
+    "scikit-learn": "1.9.1"
+  },
+  "seeds": [
+    0
+  ],
+  "label": "simulation only",
+  "outputs": {}
+}

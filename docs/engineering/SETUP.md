@@ -17,7 +17,7 @@ Close and reopen the terminal after installing uv.
 
 ## 2. Get the code
 
-The repo is private: accept Jay's GitHub invite first (email, or github.com → notifications).
+The repo is public: anyone can clone it.
 
 **With GitHub Desktop:** File → Clone repository → `JayKamat/pace-walker`. Then open a
 terminal in that folder (Repository → Open in Terminal) and run
@@ -28,8 +28,7 @@ terminal in that folder (Repository → Open in Terminal) and run
 ```bash
 git clone --recurse-submodules https://github.com/JayKamat/pace-walker.git
 cd pace-walker
-git switch dev                 # or the branch Jay asks you to review, e.g. jay/initial-setup
-git submodule update --init    # after any switch: robot code (ARC-RL) at the pinned commit
+git submodule update --init    # robot code (ARC-RL) at the pinned commit; rerun after a branch switch
 ```
 
 ## 3. Install and check

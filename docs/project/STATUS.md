@@ -3,6 +3,10 @@
 Where the project stands, with the runs behind each number. Simulation only throughout.
 Update this file in the same PR as the work it describes. Plan: [ROADMAP.md](ROADMAP.md).
 
+**Final submission:** the report [reports/final/final_report.pdf](../../reports/final/final_report.pdf)
+and the main [README](../../README.md) summarize the headline numbers below; the sections
+further down hold every run folder and reading. Shipped walkers: [runs/README.md](../../runs/README.md).
+
 Runs below: Jay's MacBook (Apple Silicon), macOS, Python 3.12.14, MuJoCo 3.17.0,
 gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 
@@ -681,6 +685,64 @@ falls 0 → 25 % on the held-out Quincy check at iteration 500) and was stopped 
 reason: the walker cannot tell the grounds apart (no ground input, no memory of past steps), so
 it learns one cautious gait for all of them. Next step if pursued: give it a short history of
 its own joint states, or a slip estimate as an input (adaptation module, as in RMA).
+Third try (`go1_hl_cool_ground_v3.yaml`, runs `20261208_212843`, `_224712`, `_231436`
+go1_finetune, resumed twice with `resume=` after machine restarts): 4 slip inputs (each foot's
+stance slip speed), the slip reflex in the training loop, capture-point reward. Scored with the
+reflex on, 25 cases × 10 seeds at 110 kg: walker + reflex 30 %, v3 at iteration 250 / 500 /
+750 / 1000: 51 / 37 / 41 / 42 %. Iteration 500 fell less on slopes (48 → 32 %) but more at
+edges (35 → 55 %). Not swapped in; the reflex on the original walker stays the best fall
+protection on these grounds.
+Ground adaptation module (RMA-style, `pace.train.adapt`, `pace ground-adapt`, docs/engineering/
+GROUND_CHAOS.md 4b): a 1-D convolution over the last ~1 s of the robot's own sensing
+estimates grip and sinkage under each foot. Held-out walks: sinkage R² 0.88 (0.8 cm mean
+error), grip R² 0.46 (0.14 mean error in mu). Teacher walker with the TRUE ground facts as
+input (`go1_hl_cool_ground_rma.yaml`, run `20261208_235842_go1_finetune`): 49 % falls with
+the reflex (it500 60 %), vs 30 % for the original walker + reflex: fine-tuning is the weak
+link, so phase 2 was not run on it. Estimate-driven reflex on the original walker
+(`pace ground --adapt <module>`), 25 cases × 20 fresh seeds (200-219), 110 kg: falls
+30.4 → 27.0 %, surfaces 19 → 16 %, edges 41 → 30 %, slopes 45 → 48 %, speed 0.45 → 0.37 m/s.
+Same reflex with perfect ground knowledge, 10 seeds: 25.6 %. Still falling: ice (70 %),
+loose rock, 10° wet-grass and mud ramps, downhill sand (slower made it worse there).
+Terrain-aware walking (`pace.ground_nav`, `pace ground-nav table|classifier|trials`,
+GROUND_CHAOS.md 4c), 110 kg, walker + estimate reflex. Per-terrain trials (20 walks each,
+seeds 300-319): falls ice 85 %, snow 45, loose rock 40, mud 25, sand 10, all others 0;
+cost per meter (time + 300 s per fall): firm 1.9 s/m, wet rock 2.0, gravel 2.8, moss 4.0,
+clay 4.6, grass 4.7, puddle 4.8, wet grass 5.1, sand 12, loose rock 23, mud 24, snow 49, ice 72.
+Camera ground classifier (painted sim textures, much easier than real images): 80 % right on
+6 unseen fields (ice taken for snow 30 %, mud for clay 21 %, loose rock for gravel 19 %).
+Crossing 20 fresh random fields (seeds 20-39; tuned on 10-19): falls per crossing straight
+3.05, prior-scan route 1.05, prior scan + live camera 1.2, live camera alone 3.4 (4 m view: it
+finds bad ground too late and turns more); crossings without a fall 10 / 65 / 60 / 30 %; time
+79 / 71 / 71 / 87 s; energy 80 / 66 / 67 / 85 kJ. Time on ice, snow, mud, loose rock or sand:
+41 / 9 / 9 / 16 %.
+Prior-scan route, tuned for zero falls (SIMULATION ONLY, PRELIMINARY, 20 fresh fields, seeds
+40-59, tuned on 10-19). Old route (classifier v1, estimate reflex): falls per crossing 1.20,
+clean 45 %, 76 s, 69 kJ. New defaults (classifier v2, 3 looks per block in the scan, any ground
+with a fall hazard above 0.01 per m kept out (+200 s/m), route may stray 7.5 m, no slip reflex
+on a planned route): 1.10, 55 %, 49 s, 62 kJ. Most remaining falls come with the knee motors
+near their heat limit: at 110 kg the knee runs at about 93 % of rated torque on firm ground
+(90 kg 85 %, 70 kg 76 %), and standing still does not cool it. What-if with knee/hip rated
+torque x1.15 (better cooling, `RATED_SCALE`): 0.35 falls, 70 % clean, 48 s, 58 kJ (x1.3 and
+x1.5 the same). 100 kg with today's motors: 0.80. The 7 falls left at x1.15 are on mud, snow
+or gravel the map knew about (no way round, or a cut corner), all while turning at the cap.
+Camera classifier v2 (width 32, 48 training fields, 14 epochs): 90.6 % on 6 unseen fields
+(v1 80 %); weakest clay 74 % (taken for mud, the safe direction).
+Job A with ground types (SIMULATION ONLY, PRELIMINARY, one painted layout, one run each;
+`pace.ground_nav.JobWalk`): random 2.5-7 m blobs of the 13 grounds (45 % firm) along the
+Quincy job A route, 110 kg. Prior-scan route (ground cost + slope price, soft 8 m corridor
+around the slope route) vs ground-blind slope route with the estimate reflex. With knee cooling
++15 % (what-if): falls 25 vs 24, time 575 vs 931 s, energy 819 vs 963 kJ. Today's motors: 101 vs
+68 falls, 873 vs 742 s. The ground cost table was measured on flat ground; on 7-12 degree hills
+moss, wet grass and puddles tip the carrier too, so detours off the slope route add falls.
+Unconfined, the ground planner left the slope corridor and fell 145 times (cooled).
+Curated job A layout (`JOB_LAYOUT = "curated"`, `job_curated`: grounds placed by the land's
+shape, troublesome ones rare: puddles/mud in hollows, snow/ice on the highest 6 %, loose rock on
+slopes over 14 degrees, grass/moss/sand meadows off the line; a made-up layout for films, not a
+survey). Scan route with every troublesome ground kept out (+2000 s/m) and cells steeper than
+12 degrees kept out (+4000 s/m), one run each: knee cooling +15 % what-if 0 falls, 527 s,
+523 kJ (ground-blind slope route 3 falls, 721 s, 597 kJ); today's motors 23 vs 26 falls.
+Without the steep keep-out (cooled) the scan route fell 12 times, 11 of them on one 20-34
+degree bank it took to get round a puddle.
 Films: `/mnt/project-files/films/ground_chaos/` (7-ground course, walker vs walker + reflex).
 
 ## Go1 walk table on made-up terrain (PRELIMINARY, simulation only)

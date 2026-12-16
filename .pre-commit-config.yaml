@@ -1,4 +1,6 @@
 # Runs ruff on every commit. Install once per clone: uv run pre-commit install
+# data/ and runs/ hold one-off study scripts kept as run records (gitignored for ruff too).
+exclude: ^(data|runs)/
 repos:
   - repo: local
     hooks:

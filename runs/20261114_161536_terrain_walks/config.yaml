@@ -1,0 +1,33 @@
+slopes:
+- 0.0
+- 2.0
+- 4.0
+- 6.0
+roughness:
+- 0.0
+- 0.005
+- 0.01
+step_heights:
+- 0.0
+headings:
+- 0
+- 45
+- 90
+- 135
+- 180
+- 225
+- 270
+- 315
+loads:
+- 0.0
+- 0.2
+- 0.4
+presets:
+- runs/20261114_031506_go1_finetune/go1_finetuned.pt
+seeds: 5
+steps: 1000
+workers: 12
+robot: go1_rand
+walker: go1_ppo
+tile_seed: 0
+out: ''

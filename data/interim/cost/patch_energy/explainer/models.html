@@ -1,0 +1,432 @@
+<title>PACE Model Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a pipeline diagram up top, then one card per model: inputs | technique | outputs, with a live demo below */
+:root {
+  --bg: #f5f7f8; --panel: #ffffff; --ink: #14202b; --muted: #5a6774; --line: #d8e0e6; --soft: #eef3f5;
+  --rl: #6a4fd0;     /* reinforcement learning */
+  --sup: #0f7c8c;    /* supervised learning */
+  --srch: #c2611f;   /* search / optimisation */
+  --phys: #6b7785;   /* physics, not ML */
+  --uns: #2f8a4c;    /* unsupervised (planned) */
+  --warn: #c0392b; --ok: #2f8a4c;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f161c; --panel: #16212a; --ink: #e6edf2; --muted: #9aa8b5; --line: #2a3843; --soft: #1c2a35;
+  --rl: #a593f5; --sup: #3bb7c7; --srch: #ec9156; --phys: #95a2ae; --uns: #5cc27e; --warn: #ef6b5b; --ok: #5cc27e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f161c; --panel: #16212a; --ink: #e6edf2; --muted: #9aa8b5; --line: #2a3843; --soft: #1c2a35;
+  --rl: #a593f5; --sup: #3bb7c7; --srch: #ec9156; --phys: #95a2ae; --uns: #5cc27e; --warn: #ef6b5b; --ok: #5cc27e; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55 }
+.wrap { max-width: 1000px; margin: 0 auto; padding-block: 36px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px }
+h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.2; text-wrap: balance }
+h1 { font-size: clamp(28px, 5vw, 40px) }
+h2 { font-size: 22px }
+p { margin: 0; max-width: 70ch }
+.lede { color: var(--muted); font-size: 17px }
+.tag { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.kinds { display: flex; flex-wrap: wrap; gap: 8px }
+.kind { font: 600 12px var(--mono); padding: 3px 10px; border-radius: 99px; color: var(--c); border: 1.5px solid var(--c) }
+.k-rl { --c: var(--rl) } .k-sup { --c: var(--sup) } .k-srch { --c: var(--srch) } .k-phys { --c: var(--phys) } .k-uns { --c: var(--uns) }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 14px; min-width: 0 }
+.diagram { overflow-x: auto }
+.diagram svg { min-width: 720px; width: 100%; height: auto; display: block }
+svg text { font-family: var(--body); font-size: 12px; fill: var(--ink) }
+svg .sub { fill: var(--muted); font-size: 11px }
+.card { border-top: 4px solid var(--c) }
+.io { display: grid; grid-template-columns: 1fr auto 1.1fr auto 1fr; gap: 10px; align-items: stretch }
+.io > div { min-width: 0 }
+.box { background: var(--soft); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; align-content: start }
+.box.tech { background: transparent; border: 1.5px solid var(--c) }
+.box ul { margin: 0; padding-left: 18px; font-size: 13.5px }
+.arrow { align-self: center; color: var(--muted); font-size: 22px }
+@media (max-width: 720px) { .io { grid-template-columns: 1fr } .arrow { transform: rotate(90deg); justify-self: center } }
+.demo { display: grid; gap: 10px }
+.demo svg { width: 100%; height: auto; display: block }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: end }
+.controls label { display: grid; gap: 2px; font-size: 12.5px; color: var(--muted); flex: 1; min-width: 140px }
+.controls output { font-family: var(--mono); color: var(--ink); font-size: 13px }
+input[type=range] { width: 100%; accent-color: var(--c, var(--sup)) }
+button.btn { font: 600 13px var(--body); padding: 7px 14px; border-radius: 8px; border: 1.5px solid var(--c); background: transparent; color: var(--ink); cursor: pointer }
+button.btn[aria-pressed="true"] { background: var(--c); color: var(--bg) }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--c, var(--sup)); outline-offset: 2px }
+.out { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px }
+.out div { display: grid; gap: 0 }
+.out b { font: 600 22px var(--display); font-variant-numeric: tabular-nums }
+.out span { font-size: 12px; color: var(--muted) }
+.note { font-size: 12.5px; color: var(--muted) }
+.say { font-size: 14px; border-left: 3px solid var(--c); padding-left: 12px }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px }
+.grid2 > * { min-width: 0 }
+</style>
+
+<div class="wrap">
+<header style="display:grid;gap:12px">
+  <span class="tag">PACE · CS 5130 Theme 4 · simulation only · hypothetical robot</span>
+  <h1>The PACE model map</h1>
+  <p class="lede">Ten models, five kinds of technique. Each card shows what goes in, what the model does, what comes out, and a small live demo of how it behaves.</p>
+  <div class="kinds">
+    <span class="kind k-rl">Reinforcement learning</span>
+    <span class="kind k-sup">Supervised learning</span>
+    <span class="kind k-srch">Search &amp; optimisation</span>
+    <span class="kind k-phys">Physics model (not ML)</span>
+    <span class="kind k-uns">Unsupervised (planned)</span>
+  </div>
+</header>
+
+<section class="panel">
+  <h2>How the models connect</h2>
+  <div class="diagram"><svg id="pipe" viewBox="0 0 960 345" role="img" aria-label="PACE pipeline diagram"></svg></div>
+  <p class="note">Data flows left to right: the simulator walks the robot over real lidar ground, the logged walks train the prediction models, and the planner uses those predictions to choose where to walk. The walkers then walk the chosen route, which checks the predictions.</p>
+</section>
+
+<!-- WALKER -->
+<section class="panel card" style="--c:var(--rl)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>1–3 · The walkers</h2><span class="kind k-rl">Reinforcement learning · deep neural network</span></div>
+  <div class="io">
+    <div class="box"><span class="tag">Input, 50× a second</span><ul><li>48 body readings: tilt, spin, joint angles and speeds, last action</li><li>Command: go forward at v, turn at ω</li><li>Lidar walker only: 35 ground heights ahead</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box tech"><span class="tag">Technique</span><p style="font-size:13.5px">A neural network (the <em>policy</em>) trained by <strong>PPO</strong> (heavy carrier) or <strong>SAC</strong> (Leaper). Nobody writes the gait: the robot tries, gets a reward for moving as commanded without falling or wasting effort, and the network is nudged toward actions that earned more reward.</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><span class="tag">Output</span><ul><li>12 joint target angles, every 0.02 s</li><li>Behaviour: a walk that adapts to load and ground</li></ul></div>
+  </div>
+  <div class="grid2">
+    <div class="demo"><svg id="nn" viewBox="0 0 440 250" role="img" aria-label="Neural network sketch"></svg>
+      <div class="controls"><button class="btn" id="nn-blind" aria-pressed="false" type="button">Blind walker</button><button class="btn" id="nn-lidar" aria-pressed="true" type="button">Lidar walker</button></div></div>
+    <div class="demo"><svg id="rlres" viewBox="0 0 440 250" role="img" aria-label="Clean trip rate by payload"></svg>
+      <p class="note">What the extra 35 inputs bought: job A trips with no fall or stall, 150 trips per point. Simulation only.</p></div>
+  </div>
+  <p class="say"><strong>One line for class:</strong> the walker is a learned reflex. It maps what the robot feels and sees to motor commands, and was trained by trial and error with rewards, not programmed.</p>
+</section>
+
+<!-- CMA-ES -->
+<section class="panel card" style="--c:var(--srch)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>4 · Terrain-aware trot tuning</h2><span class="kind k-srch">Evolutionary search · CMA-ES</span></div>
+  <div class="io">
+    <div class="box"><span class="tag">Input</span><ul><li>A slope band (5 bands, −7° to +7°)</li><li>A score for any gait setting: distance walked, minus a penalty per fall</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box tech"><span class="tag">Technique</span><p style="font-size:13.5px"><strong>CMA-ES</strong>: try a cloud of gait settings, keep the best, move and reshape the cloud toward them, repeat. No gradients and no training data, only trial and score.</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><span class="tag">Output</span><ul><li>Best trot settings per slope band (stride, height, timing)</li><li>Used by the Leaper's terrain-aware gait</li></ul></div>
+  </div>
+  <div class="demo">
+    <svg id="cma" viewBox="0 0 640 260" role="img" aria-label="CMA-ES search on a toy landscape"></svg>
+    <div class="controls"><button class="btn" id="cma-step" type="button">Next generation</button><button class="btn" id="cma-reset" type="button">Restart</button><span class="note" id="cma-gen"></span></div>
+    <p class="note">TOY EXAMPLE: two made-up gait settings on a made-up score map (darker = better). Each dot is one trial walk; the cloud shrinks onto the best region.</p>
+  </div>
+</section>
+
+<!-- EFFORT -->
+<section class="panel card" style="--c:var(--sup)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>5 · Effort model</h2><span class="kind k-sup">Supervised learning · linear regression</span></div>
+  <div class="io">
+    <div class="box"><span class="tag">Input</span><ul><li>Load, commanded speed</li><li>Slope along the path</li><li>Roughness and steepness from the lidar</li><li>Hidden-rock size</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box tech"><span class="tag">Technique</span><p style="font-size:13.5px"><strong>Linear regression</strong> on 11 physics-shaped terms, fitted to 21,600 simulated walks (the labelled examples). Each term has one weight, so every prediction can be explained.</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><span class="tag">Output</span><ul><li>Battery power (W)</li><li>Achieved speed (m/s)</li><li>Energy per km</li></ul></div>
+  </div>
+  <div class="demo">
+    <div class="controls">
+      <label for="e-kg">Load <output id="e-kg-o"></output><input id="e-kg" type="range" min="0" max="90" step="5" value="60"></label>
+      <label for="e-v">Speed command <output id="e-v-o"></output><input id="e-v" type="range" min="0.5" max="1.1" step="0.05" value="0.8"></label>
+      <label for="e-g">Slope <output id="e-g-o"></output><input id="e-g" type="range" min="-25" max="25" step="1" value="0"></label>
+      <label for="e-r">Roughness <output id="e-r-o"></output><input id="e-r" type="range" min="0.02" max="0.3" step="0.01" value="0.1"></label>
+      <label for="e-rk">Hidden rocks <output id="e-rk-o"></output><input id="e-rk" type="range" min="0" max="0.2" step="0.05" value="0"></label>
+    </div>
+    <div class="out" id="e-out"></div>
+    <svg id="e-bar" viewBox="0 0 640 120" role="img" aria-label="Contribution of each term"></svg>
+    <p class="note">The fitted model itself, running in your browser. Bars show how much each group of terms adds to the predicted power. Held-out R²: power 0.95, speed 0.91. Simulation only.</p>
+  </div>
+</section>
+
+<!-- FALL -->
+<section class="panel card" style="--c:var(--sup)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>6 · Fall and stall model</h2><span class="kind k-sup">Supervised learning · logistic regression</span></div>
+  <div class="io">
+    <div class="box"><span class="tag">Input</span><ul><li>Load, speed</li><li>Roughness, steepness</li><li>Uphill / downhill, rocks</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box tech"><span class="tag">Technique</span><p style="font-size:13.5px"><strong>Logistic regression</strong>, a classifier: it learns a score from the inputs and squeezes it through an S-curve into a probability (fell / did not fall). We then turn it into a risk per metre.</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><span class="tag">Output</span><ul><li>Chance of a fall per 17 m</li><li>Falls per metre, for the planner</li></ul></div>
+  </div>
+  <div class="demo">
+    <div class="controls">
+      <label for="f-kg">Load <output id="f-kg-o"></output><input id="f-kg" type="range" min="0" max="110" step="5" value="60"></label>
+      <label for="f-st">Steepness <output id="f-st-o"></output><input id="f-st" type="range" min="2" max="30" step="1" value="8"></label>
+      <label for="f-r">Roughness <output id="f-r-o"></output><input id="f-r" type="range" min="0.02" max="0.4" step="0.01" value="0.06"></label>
+    </div>
+    <svg id="f-svg" viewBox="0 0 640 220" role="img" aria-label="Logistic S-curve"></svg>
+    <p class="note">PRELIMINARY: ranks routes right, but its absolute fall rates still need calibrating against route walks.</p>
+  </div>
+</section>
+
+<!-- PHYSICS -->
+<section class="panel card" style="--c:var(--phys)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>7–9 · Physics models</h2><span class="kind k-phys">Not ML · equations from datasheets and physics</span></div>
+  <div class="grid2">
+    <div class="box"><span class="tag">7 · Battery power</span><p style="font-size:13.5px"><strong>In:</strong> each joint's torque and speed. <strong>Out:</strong> watts, split into work, gearbox loss, winding heat, driver loss and 150 W of electronics.</p></div>
+    <div class="box"><span class="tag">8 · Motor heat limit</span><p style="font-size:13.5px"><strong>In:</strong> torque over time. <strong>Out:</strong> how much torque a joint may give now; a hot joint is held back until it cools.</p></div>
+    <div class="box"><span class="tag">9 · MuJoCo simulator</span><p style="font-size:13.5px"><strong>In:</strong> robot model, lidar ground, motor commands. <strong>Out:</strong> the next physical state, 250× a second. Creates all the data the ML models learn from.</p></div>
+  </div>
+  <div class="demo">
+    <div class="controls">
+      <label for="p-t">Joint torque <output id="p-t-o"></output><input id="p-t" type="range" min="-300" max="300" step="5" value="150"></label>
+      <label for="p-w">Joint speed <output id="p-w-o"></output><input id="p-w" type="range" min="-6" max="6" step="0.1" value="2"></label>
+    </div>
+    <svg id="p-svg" viewBox="0 0 640 110" role="img" aria-label="Power breakdown for one joint"></svg>
+    <p class="note">One joint, one instant. Try a braking joint (torque and speed of opposite sign): the work goes negative but the winding heat is still paid. Motor constants are ESTIMATES from the X15 datasheet.</p>
+  </div>
+  <p class="say"><strong>Why not ML here:</strong> where physics gives a reliable equation, we use it. ML is used where no equation exists: how a learned gait behaves on messy ground.</p>
+</section>
+
+<!-- PLANNER -->
+<section class="panel card" style="--c:var(--srch)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>10 · Route planner and cost rule</h2><span class="kind k-srch">Classic AI search · decision under uncertainty</span></div>
+  <div class="io">
+    <div class="box"><span class="tag">Input</span><ul><li>Lidar map cut into 2 m squares</li><li>Predicted energy, time and fall risk per step (models 5 and 6)</li><li>Prices: $/h, $/kWh, $ per fall</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box tech"><span class="tag">Technique</span><p style="font-size:13.5px"><strong>Dijkstra / A* graph search</strong>: grows outward from the start, always extending the cheapest path found so far, until it reaches the goal. The step price is the <strong>expected cost</strong>: time + energy + chance of a fall × $2,000.</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><span class="tag">Output</span><ul><li>The cheapest route, with a speed for each step</li><li>Its expected $, time, kWh and falls</li></ul></div>
+  </div>
+  <div class="demo">
+    <div class="controls">
+      <button class="btn" id="pl-short" aria-pressed="false" type="button">Shortest (ignore risk)</button>
+      <button class="btn" id="pl-cost" aria-pressed="true" type="button">Least expected $</button>
+      <label for="pl-cf">Price of a fall <output id="pl-cf-o"></output><input id="pl-cf" type="range" min="0" max="5000" step="100" value="2000"></label>
+    </div>
+    <svg id="pl-svg" viewBox="0 0 640 300" role="img" aria-label="Toy grid route search"></svg>
+    <div class="out" id="pl-out"></div>
+    <p class="note">TOY EXAMPLE: a made-up 32 × 15 map with a quarry wall (red = high fall risk). Faint squares are the ones the search looked at. On the real job A, the least-$ route had 0 falls in 30 walked trips; the shortest had 9.9 per trip.</p>
+  </div>
+</section>
+
+<!-- PLANNED -->
+<section class="panel card" style="--c:var(--uns)">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2>Planned · Terrain classes</h2><span class="kind k-uns">Unsupervised learning · k-means + DBSCAN</span></div>
+  <div class="io">
+    <div class="box"><span class="tag">Input</span><ul><li>Features of each lidar tile: slope, roughness, steepness</li><li>No labels</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box tech"><span class="tag">Technique</span><p style="font-size:13.5px"><strong>k-means</strong> groups tiles that look alike into terrain classes. <strong>DBSCAN</strong> flags tiles that fit no group, "unknown ground" the robot should avoid or treat with care.</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><span class="tag">Output</span><ul><li>A class per tile (flat, slope, rough, ...)</li><li>An "unknown" flag</li></ul></div>
+  </div>
+  <div class="demo">
+    <svg id="km" viewBox="0 0 640 240" role="img" aria-label="k-means toy"></svg>
+    <div class="controls"><button class="btn" id="km-step" type="button">Next k-means step</button><button class="btn" id="km-reset" type="button">New data</button><span class="note" id="km-n"></span></div>
+    <p class="note">TOY EXAMPLE on made-up points. Henry's module (pace.models), not built yet. Crosses are class centres; grey rings are points far from every class.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>The one-sentence summary</h2>
+  <p style="font-size:17px">PACE <span style="color:var(--rl);font-weight:600">learns to walk</span> by reinforcement learning, <span style="color:var(--sup);font-weight:600">learns to predict</span> effort and fall risk from simulated walks, and <span style="color:var(--srch);font-weight:600">searches</span> the map for the route with the lowest expected cost, while <span style="color:var(--phys);font-weight:600">physics</span> keeps the energy and motor limits honest.</p>
+</section>
+</div>
+
+<script>
+(() => {
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (t, a = {}, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+  const tx = (s, x, y, p, a = {}) => { const t = el("text", { x, y, ...a }, p); t.textContent = s; return t; };
+  const fmt = (v, d = 0) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const $ = id => document.getElementById(id);
+
+  /* pipeline */
+  function drawPipe() {
+    const s = $("pipe"); s.innerHTML = "";
+    const defs = el("defs", {}, s), m = el("marker", { id: "ar", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0 0 L10 5 L0 10 z", fill: css("--muted") }, m);
+    const node = (x, y, w, h, title, sub, col) => { el("rect", { x, y, width: w, height: h, rx: 10, fill: css("--panel"), stroke: col, "stroke-width": 2 }, s); tx(title, x + w / 2, y + 22, s, { "text-anchor": "middle", style: "font-weight:600" }); sub.forEach((l, i) => tx(l, x + w / 2, y + 40 + i * 15, s, { "text-anchor": "middle", class: "sub" })); };
+    const arrow = (x1, y1, x2, y2, label) => { el("path", { d: `M${x1} ${y1} L${x2} ${y2}`, stroke: css("--muted"), "stroke-width": 1.6, fill: "none", "marker-end": "url(#ar)" }, s); if (label) tx(label, (x1 + x2) / 2, (y1 + y2) / 2 - 6, s, { "text-anchor": "middle", class: "sub" }); };
+    node(10, 120, 130, 80, "Lidar map", ["real Quincy ground", "1 m height grid"], css("--phys"));
+    node(190, 20, 160, 90, "MuJoCo simulator", ["physics (9)", "+ power & heat (7, 8)"], css("--phys"));
+    node(190, 210, 160, 90, "Walkers (1–3)", ["PPO / SAC policies", "trot tuned by CMA-ES (4)"], css("--rl"));
+    node(410, 20, 160, 90, "Walk logs", ["21,600 patch walks", "energy, speed, falls"], css("--phys"));
+    node(620, 232, 160, 80, "Terrain classes", ["k-means, DBSCAN", "(planned)"], css("--uns"));
+    node(620, 20, 160, 90, "Prediction models", ["effort (5): regression", "falls (6): logistic"], css("--sup"));
+    node(800, 120, 150, 90, "Route planner (10)", ["Dijkstra over 2 m grid", "min expected $"], css("--srch"));
+    arrow(140, 145, 188, 70, "terrain"); arrow(140, 175, 188, 245, "");
+    arrow(270, 208, 270, 112, "act"); arrow(350, 65, 408, 65, "log");
+    arrow(570, 65, 618, 65, "train");
+    el("path", { d: "M75 200 L75 335 L700 335 L700 316", stroke: css("--muted"), "stroke-width": 1.6, fill: "none", "marker-end": "url(#ar)" }, s);
+    tx("tile features", 400, 329, s, { "text-anchor": "middle", class: "sub" });
+    arrow(700, 230, 700, 114, ""); arrow(780, 80, 820, 118, "predict");
+    arrow(800, 195, 354, 252, ""); tx("route to follow, walked to check the predictions", 560, 206, s, { "text-anchor": "middle", class: "sub", transform: "rotate(-7 560 206)" });
+  }
+
+  /* NN */
+  let lidar = true;
+  function drawNN() {
+    const s = $("nn"); s.innerHTML = "";
+    const cols = [{ n: lidar ? 9 : 7, x: 50, lab: lidar ? "83 inputs" : "48 inputs" }, { n: 7, x: 170, lab: "hidden layer" }, { n: 7, x: 270, lab: "hidden layer" }, { n: 5, x: 390, lab: "12 joint targets" }];
+    const pos = cols.map(c => Array.from({ length: c.n }, (_, i) => [c.x, 30 + (i + 0.5) * (180 / c.n)]));
+    for (let k = 0; k < 3; k++) for (const a of pos[k]) for (const b of pos[k + 1]) el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: css("--line"), "stroke-width": 1 }, s);
+    pos.forEach((ps, k) => ps.forEach(([x, y], i) => { const scan = lidar && k === 0 && i >= 6; el("circle", { cx: x, cy: y, r: 8, fill: scan ? css("--sup") : (k === 3 ? css("--rl") : css("--panel")), stroke: css("--rl"), "stroke-width": 1.5 }, s); }));
+    cols.forEach(c => tx(c.lab, c.x, 228, s, { "text-anchor": "middle", class: "sub" }));
+    if (lidar) tx("teal = 35 ground heights", 50, 246, s, { "text-anchor": "start", class: "sub", style: `fill:${css("--sup")}` });
+    $("nn-blind").setAttribute("aria-pressed", !lidar); $("nn-lidar").setAttribute("aria-pressed", lidar);
+  }
+  $("nn-blind").onclick = () => { lidar = false; drawNN(); };
+  $("nn-lidar").onclick = () => { lidar = true; drawNN(); };
+  function drawRL() {
+    const s = $("rlres"); s.innerHTML = "";
+    const d = [["90 kg", 100, 99.3], ["100 kg", 94, 99.3], ["110 kg", 39.3, 97.3]];
+    const ml = 40, H = 180, Y = v => 20 + H - v / 100 * H;
+    [0, 50, 100].forEach(t => { el("line", { x1: ml, x2: 430, y1: Y(t), y2: Y(t), stroke: css("--line"), "stroke-dasharray": "2 3" }, s); tx(t + "%", ml - 6, Y(t) + 4, s, { "text-anchor": "end", class: "sub" }); });
+    d.forEach(([l, b, li], i) => { const x = ml + 30 + i * 130;
+      el("rect", { x, y: Y(b), width: 40, height: H - (Y(b) - 20), fill: css("--phys") }, s); tx(fmt(b, b % 1 ? 1 : 0), x + 20, Y(b) - 4, s, { "text-anchor": "middle", class: "sub" });
+      el("rect", { x: x + 46, y: Y(li), width: 40, height: H - (Y(li) - 20), fill: css("--rl") }, s); tx(fmt(li, 1), x + 66, Y(li) - 4, s, { "text-anchor": "middle", class: "sub" });
+      tx(l, x + 43, 218, s, { "text-anchor": "middle" }); });
+    el("rect", { x: 60, y: 232, width: 10, height: 10, fill: css("--phys") }, s); tx("blind", 76, 241, s, { class: "sub" });
+    el("rect", { x: 130, y: 232, width: 10, height: 10, fill: css("--rl") }, s); tx("lidar", 146, 241, s, { class: "sub" });
+  }
+
+  /* CMA-ES toy */
+  const score = (x, y) => Math.exp(-((x - 0.72) ** 2 / 0.02 + (y - 0.35) ** 2 / 0.05)) + 0.5 * Math.exp(-((x - 0.25) ** 2 / 0.03 + (y - 0.75) ** 2 / 0.03));
+  let cm, seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  function cmaReset() { seed = 7; cm = { mx: 0.2, my: 0.25, sx: 0.18, sy: 0.18, gen: 0, pop: [] }; cmaSample(); drawCMA(); }
+  function cmaSample() { cm.pop = Array.from({ length: 14 }, () => [Math.min(1, Math.max(0, cm.mx + cm.sx * gauss())), Math.min(1, Math.max(0, cm.my + cm.sy * gauss()))]); }
+  function cmaStep() {
+    const best = cm.pop.map(p => [p, score(...p)]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(a => a[0]);
+    const nx = best.reduce((a, p) => a + p[0], 0) / 5, ny = best.reduce((a, p) => a + p[1], 0) / 5;
+    const vx = Math.sqrt(best.reduce((a, p) => a + (p[0] - nx) ** 2, 0) / 5) + 0.01, vy = Math.sqrt(best.reduce((a, p) => a + (p[1] - ny) ** 2, 0) / 5) + 0.01;
+    cm.mx = nx; cm.my = ny; cm.sx = 0.5 * cm.sx + 0.5 * vx * 1.4; cm.sy = 0.5 * cm.sy + 0.5 * vy * 1.4; cm.gen++; cmaSample(); drawCMA();
+  }
+  function drawCMA() {
+    const s = $("cma"); s.innerHTML = ""; const W = 600, H = 220, ox = 30, oy = 10, N = 40;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const v = score((i + 0.5) / N, 1 - (j + 0.5) / N); el("rect", { x: ox + i * W / N, y: oy + j * H / N, width: W / N + 0.5, height: H / N + 0.5, fill: css("--srch"), "fill-opacity": (0.05 + 0.75 * v).toFixed(3) }, s); }
+    el("ellipse", { cx: ox + cm.mx * W, cy: oy + (1 - cm.my) * H, rx: 2 * cm.sx * W, ry: 2 * cm.sy * H, fill: "none", stroke: css("--ink"), "stroke-dasharray": "4 3" }, s);
+    cm.pop.forEach(([x, y]) => el("circle", { cx: ox + x * W, cy: oy + (1 - y) * H, r: 4.5, fill: css("--panel"), stroke: css("--ink"), "stroke-width": 1.5 }, s));
+    tx("stride length →", ox + W, oy + H + 18, s, { "text-anchor": "end", class: "sub" }); tx("↑ step height", ox + 4, oy + 14, s, { class: "sub" });
+    $("cma-gen").textContent = `generation ${cm.gen} · best score so far ${fmt(Math.max(...cm.pop.map(p => score(...p))), 2)}`;
+  }
+  $("cma-step").onclick = cmaStep; $("cma-reset").onclick = cmaReset;
+
+  /* effort model: fitted weights */
+  const BP = [955.002, 2042.117, -12.831, -5.257, 76.612, 0.542, -0.451, -2.264, 0.458, 1.054, 192.209];
+  const BV = [-0.7373, 1.1389, 0.0092, -0.0013, -0.028, -0.0008, -0.0001, 0.0014, 0, -0.0007, -0.6428];
+  function design(kg, v, g, rough, p90, rock) { const M = 85.5 + kg, G = 9.81; return [1, v, M, M * v, M * M / 1e3, M * G * v * Math.max(g, 0), M * G * v * Math.max(-g, 0), M * rough, M * p90 / 10, M * rock, v * rough]; }
+  function drawEffort() {
+    const kg = +$("e-kg").value, v = +$("e-v").value, g = +$("e-g").value / 100, r = +$("e-r").value, rk = +$("e-rk").value;
+    $("e-kg-o").textContent = kg + " kg"; $("e-v-o").textContent = v.toFixed(2) + " m/s"; $("e-g-o").textContent = (g * 100).toFixed(0) + " %"; $("e-r-o").textContent = Math.round(r * 100) + " cm"; $("e-rk-o").textContent = Math.round(rk * 100) + " cm";
+    const p90 = 6 + Math.abs(g) * 100 * 0.6 + r * 40; // steepness tracks slope and roughness on real ground
+    const X = design(kg, v, g, r, p90, rk);
+    const P = X.reduce((a, x, i) => a + x * BP[i], 0), V = Math.max(0.05, X.reduce((a, x, i) => a + x * BV[i], 0));
+    $("e-out").innerHTML = [["W battery power", fmt(P)], ["m/s achieved", V.toFixed(2)], ["Wh per km", fmt(P / V / 3.6)], ["min per km", fmt(1000 / V / 60, 1)]].map(([k, val]) => `<div><b>${val}</b><span>${k}</span></div>`).join("");
+    const groups = [["walking + holding the load", [0, 1, 2, 3, 4], css("--sup")], ["lifting / braking on slopes", [5, 6], css("--srch")], ["rough, steep, rocky ground", [7, 8, 9, 10], css("--rl")]];
+    const vals = groups.map(([n, idx, c]) => [n, idx.reduce((a, i) => a + X[i] * BP[i], 0), c]);
+    const s = $("e-bar"); s.innerHTML = ""; const max = 2800, W = 600; let x = 20;
+    vals.forEach(([n, val, c], i) => { const w = Math.max(0, val) / max * W; el("rect", { x, y: 14, width: w, height: 34, fill: c, rx: 3 }, s); tx(`${n}: ${fmt(val)} W`, 20, 70 + i * 16, s, { class: "sub", style: `fill:${c}` }); x += w; });
+  }
+  ["e-kg", "e-v", "e-g", "e-r", "e-rk"].forEach(i => $(i).addEventListener("input", drawEffort));
+
+  /* fall logistic */
+  function drawFall() {
+    const kg = +$("f-kg").value, st = +$("f-st").value, r = +$("f-r").value;
+    $("f-kg-o").textContent = kg + " kg"; $("f-st-o").textContent = st + "°"; $("f-r-o").textContent = Math.round(r * 100) + " cm";
+    const z = -6.853 + 2.161 * kg / 90 + 0.311 * 0.8 + 0.303 * r * 10 + 0.344 * st / 10 - 0.021 * (st / 10) ** 2;
+    const p = 1 / (1 + Math.exp(-z));
+    const s = $("f-svg"); s.innerHTML = ""; const ml = 50, W = 560, H = 160, X = v => ml + (v + 9) / 13 * W, Y = q => 20 + H - q * H;
+    [0, 0.5, 1].forEach(t => { el("line", { x1: ml, x2: ml + W, y1: Y(t), y2: Y(t), stroke: css("--line"), "stroke-dasharray": "2 3" }, s); tx(t, ml - 6, Y(t) + 4, s, { "text-anchor": "end", class: "sub" }); });
+    let d = ""; for (let v = -9; v <= 4; v += 0.1) d += (d ? "L" : "M") + X(v).toFixed(1) + " " + Y(1 / (1 + Math.exp(-v))).toFixed(1);
+    el("path", { d, fill: "none", stroke: css("--sup"), "stroke-width": 2.4 }, s);
+    el("line", { x1: X(z), x2: X(z), y1: Y(0), y2: Y(p), stroke: css("--warn"), "stroke-dasharray": "3 3" }, s);
+    el("circle", { cx: X(z), cy: Y(p), r: 6, fill: css("--warn") }, s);
+    tx(`score ${z.toFixed(2)} → ${fmt(100 * p, 2)} % chance of a fall per 17 m → ${fmt(-Math.log(1 - p) / 17.15 * 1000, 2)} falls per km`, ml, 212, s, { style: `fill:${css("--warn")}` });
+    tx("input score z (weighted sum of the terrain features)", ml + W, Y(0) + 18, s, { "text-anchor": "end", class: "sub" });
+  }
+  ["f-kg", "f-st", "f-r"].forEach(i => $(i).addEventListener("input", drawFall));
+
+  /* power one joint */
+  function drawPower() {
+    const t = +$("p-t").value, w = +$("p-w").value; $("p-t-o").textContent = t + " N·m"; $("p-w-o").textContent = w.toFixed(1) + " rad/s";
+    const mech = t * w, drive = Math.max(mech, 0), cu = 3 * 0.08 / 5.8 ** 2 * t * t, gear = drive * (1 / 0.9 - 1), drv = (drive / 0.9 + cu) * (1 / 0.95 - 1);
+    const parts = [["work on the world", mech, css("--sup")], ["gearbox loss", gear, css("--rl")], ["winding heat", cu, css("--srch")], ["driver loss", drv, css("--phys")]];
+    const s = $("p-svg"); s.innerHTML = ""; const max = 2400, W = 600, x0 = 20 + 0.25 * W, sc = v => v / max * W;
+    el("line", { x1: x0, x2: x0, y1: 6, y2: 54, stroke: css("--muted") }, s); tx("0 W", x0, 68, s, { "text-anchor": "middle", class: "sub" });
+    let x = x0; parts.forEach(([n, v, c]) => { if (v < 0) el("rect", { x: x0 + sc(v), y: 10, width: -sc(v), height: 40, fill: c, opacity: 0.5 }, s); else { el("rect", { x, y: 10, width: sc(v), height: 40, fill: c }, s); x += sc(v); } });
+    const bat = (drive / 0.9 + cu) / 0.95;
+    tx(`battery pays ${fmt(bat)} W` + (mech < 0 ? ` while the joint brakes (${fmt(mech)} W burnt as heat)` : ""), 20, 92, s, { style: "font-weight:600" });
+    parts.forEach(([n, v, c], i) => tx(`${n} ${fmt(v)}`, 20 + i * 150, 108, s, { class: "sub", style: `fill:${c}` }));
+  }
+  ["p-t", "p-w"].forEach(i => $(i).addEventListener("input", drawPower));
+
+  /* planner toy */
+  const GW = 32, GH = 15; let mode = "cost";
+  const risk = [], cell = 18;
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    let r = 0.0004;
+    const wall1 = Math.abs(x - 11 - 0.25 * (y - 7)) < 1.1 && y > 2; const wall2 = Math.abs(x - 21 + 0.2 * (y - 7)) < 1.1 && y < 12;
+    if (wall1 || wall2) r = 0.25; else if (Math.abs(x - 11 - 0.25 * (y - 7)) < 2.2 && y > 2 || Math.abs(x - 21 + 0.2 * (y - 7)) < 2.2 && y < 12) r = 0.02;
+    risk.push(r);
+  }
+  const S = [1, 7], Gl = [30, 7];
+  function plan() {
+    const cf = +$("pl-cf").value, rate = 48.42 / 3600, v = 0.75, n = GW * GH;
+    const dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), seen = new Array(n).fill(false), order = [];
+    const id = (x, y) => y * GW + x; dist[id(...S)] = 0;
+    for (;;) { let u = -1, best = Infinity; for (let i = 0; i < n; i++) if (!seen[i] && dist[i] < best) { best = dist[i]; u = i; }
+      if (u < 0) break; seen[u] = true; order.push(u); if (u === id(...Gl)) break;
+      const ux = u % GW, uy = (u - ux) / GW;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const x = ux + dx, y = uy + dy; if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
+        const k = id(x, y), d = 2 * Math.hypot(dx, dy);
+        const c = mode === "short" ? d : d / v * rate + d * 0.0002 + cf * risk[k] * d / 2;
+        if (dist[u] + c < dist[k]) { dist[k] = dist[u] + c; prev[k] = u; } } }
+    const path = []; for (let k = id(...Gl); k >= 0; k = prev[k]) path.unshift(k);
+    return { path, order };
+  }
+  function drawPlan() {
+    $("pl-cf-o").textContent = "$" + fmt(+$("pl-cf").value);
+    $("pl-short").setAttribute("aria-pressed", mode === "short"); $("pl-cost").setAttribute("aria-pressed", mode === "cost");
+    const { path, order } = plan(); const s = $("pl-svg"); s.innerHTML = ""; const ox = 32, oy = 10;
+    const seen = new Set(order);
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const k = y * GW + x, r = risk[k];
+      el("rect", { x: ox + x * cell, y: oy + y * cell, width: cell - 1, height: cell - 1, rx: 2, fill: r > 0.1 ? css("--warn") : r > 0.01 ? css("--srch") : css("--soft"), "fill-opacity": r > 0.1 ? 0.85 : r > 0.01 ? 0.45 : 1 }, s);
+      if (seen.has(k) && r < 0.01) el("rect", { x: ox + x * cell + 5, y: oy + y * cell + 5, width: cell - 11, height: cell - 11, rx: 2, fill: css("--sup"), "fill-opacity": 0.25 }, s); }
+    const pts = path.map(k => [ox + (k % GW) * cell + cell / 2, oy + Math.floor(k / GW) * cell + cell / 2]);
+    el("path", { d: pts.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" "), fill: "none", stroke: mode === "short" ? css("--ink") : css("--sup"), "stroke-width": 4, "stroke-linejoin": "round" }, s);
+    [[S, "start"], [Gl, "goal"]].forEach(([p, l]) => { el("circle", { cx: ox + p[0] * cell + cell / 2, cy: oy + p[1] * cell + cell / 2, r: 7, fill: css("--ink") }, s); tx(l, ox + p[0] * cell + cell / 2, oy + GH * cell + 16, s, { "text-anchor": "middle", class: "sub" }); });
+    let len = 0, falls = 0; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i]; const d = 2 * Math.hypot((b % GW) - (a % GW), Math.floor(b / GW) - Math.floor(a / GW)); len += d; falls += risk[b] * d / 2; }
+    const cost = len / 0.75 / 3600 * 48.42 + len * 0.0002 + falls * +$("pl-cf").value;
+    $("pl-out").innerHTML = [["metres", fmt(len)], ["expected falls", fmt(falls, 2)], ["expected $ per trip", "$" + fmt(cost, 2)], ["squares searched", fmt(order.length)]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("");
+  }
+  $("pl-short").onclick = () => { mode = "short"; drawPlan(); }; $("pl-cost").onclick = () => { mode = "cost"; drawPlan(); };
+  $("pl-cf").addEventListener("input", drawPlan);
+
+  /* k-means toy */
+  let km;
+  function kmReset() { seed = Math.floor(Math.random() * 1e6) + 1; const centers = [[0.2, 0.25], [0.55, 0.7], [0.82, 0.3]]; const pts = [];
+    centers.forEach(c => { for (let i = 0; i < 22; i++) pts.push([c[0] + 0.07 * gauss(), c[1] + 0.07 * gauss()]); });
+    for (let i = 0; i < 4; i++) pts.push([rnd(), rnd()]);
+    km = { pts, cs: [[rnd(), rnd()], [rnd(), rnd()], [rnd(), rnd()]], lab: pts.map(() => -1), step: 0 }; drawKM(); }
+  function kmStep() { const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+    km.lab = km.pts.map(p => km.cs.map((c, i) => [d2(p, c), i]).sort((a, b) => a[0] - b[0])[0][1]);
+    km.cs = km.cs.map((c, i) => { const m = km.pts.filter((_, j) => km.lab[j] === i); return m.length ? [m.reduce((a, p) => a + p[0], 0) / m.length, m.reduce((a, p) => a + p[1], 0) / m.length] : c; });
+    km.step++; drawKM(); }
+  function drawKM() { const s = $("km"); s.innerHTML = ""; const W = 600, H = 200, ox = 20, oy = 10, cols = [css("--sup"), css("--rl"), css("--srch")];
+    const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+    km.pts.forEach((p, j) => { const far = km.step > 0 && Math.min(...km.cs.map(c => d2(p, c))) > 0.04;
+      el("circle", { cx: ox + p[0] * W, cy: oy + (1 - p[1]) * H, r: 5, fill: km.lab[j] < 0 || far ? css("--panel") : cols[km.lab[j]], stroke: far ? css("--muted") : (km.lab[j] < 0 ? css("--muted") : cols[km.lab[j]]), "stroke-width": far ? 2.5 : 1 }, s); });
+    km.cs.forEach((c, i) => { const x = ox + c[0] * W, y = oy + (1 - c[1]) * H; el("path", { d: `M${x - 8} ${y - 8} L${x + 8} ${y + 8} M${x - 8} ${y + 8} L${x + 8} ${y - 8}`, stroke: cols[i], "stroke-width": 4 }, s); });
+    tx("roughness →", ox + W, oy + H + 20, s, { "text-anchor": "end", class: "sub" }); tx("↑ slope", ox + 4, oy + 12, s, { class: "sub" });
+    $("km-n").textContent = km.step ? `step ${km.step}: assign each point to its nearest centre, then move each centre to the middle of its points` : "start: 3 random centres";
+  }
+  $("km-step").onclick = kmStep; $("km-reset").onclick = kmReset;
+
+  function all() { drawPipe(); drawNN(); drawRL(); drawCMA(); drawEffort(); drawFall(); drawPower(); drawPlan(); drawKM(); }
+  cmaReset(); kmReset(); for (let i = 0; i < 2; i++) cmaStep(); all();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", all);
+  new MutationObserver(all).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>

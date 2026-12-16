@@ -119,6 +119,50 @@ A reflex on top of any walker, using only what the robot can measure (leg kinema
 It slows the walk while the ground lets go, and speeds back up once the slip settles. Slower
 steps load each foot for longer and more gently, which gives Janosi shear time to build grip.
 
+## 4b. Ground adaptation module (RMA-style)
+
+The walker does not know which ground it is on. Following RMA (Kumar, Fu, Pathak, Malik,
+"RMA: Rapid Motor Adaptation for Legged Robots", RSS 2021), the ground is summed up in
+**extrinsics** `e` (`pace.sim.go1.EXT_N` = 8): per foot its grip `(mu - 0.6) / 0.3` (the
+friction the foot has right now, shear ramp and rolling stones included) and its sinkage
+`z / 5 cm`. In simulation `GroundEnv.extrinsics()` gives the true `e`.
+
+* **Phase 1 (teacher)**: a walker with `e` as 8 more inputs (zero weights at start), fine-tuned
+  on random ground layouts (`configs/experiments/go1_hl_cool_ground_rma.yaml`).
+* **Phase 2 (adaptation module)**, `pace.train.adapt`: `ê = φ(o_{t-51..t})`, the robot's own
+  48 proprioceptive inputs over the last 52 control steps (~1 s), projected 48 → 32 per step,
+  three 1-D convolutions over time (kernel 8 stride 4, then 5, 5), linear → 8. Trained by
+  mean squared error on walks over random layouts and ramps (`pace ground-adapt`).
+* **Estimate-driven reflex**: the slip reflex (section 4) also slows for the estimate:
+  `f -= g_mu max(0, mu_ok - mean(mû)) + g_z max(0, mean(ẑ) - z_ok)` with `g_mu = 2`,
+  `mu_ok = 0.5`, `g_z = 10 /m`, `z_ok = 2 cm` (`pace.ground.ADAPT_REFLEX`), so it slows on
+  slippery or soft ground before the feet slide.
+
+## 4c. Knowing each terrain and walking around the bad ones (`pace.ground_nav`)
+
+**Terrain table** (`pace ground-nav table`, `configs/ground_costs_110kg.json`): each ground
+alone, 20 walks of 20 s at 110 kg, walker + estimate reflex. Per ground `k`: falls per meter
+`lambda_k = (falls + 0.5) / meters walked` (so `P(no fall over d) = exp(-lambda_k d)`), mean
+speed `v_k`, and a cost per meter in time-equivalent seconds
+
+    c_k = 1 / v_k + C_fall * lambda_k,   C_fall = 300 s (a fall: stand up, check, re-plan)
+
+**Camera ground classifier** (`pace ground-nav classifier`): a 3-layer CNN on 0.5 m ground
+patches (24 px, ground-plane view) with random exposure (x0.7-1.3), white balance (±8 %),
+blur and noise; trained on 36,000 patches from 24 random fields, tested on 6 others.
+
+**What the robot knows**: per 0.25 m cell the summed class probabilities of every sighting
+`n_k`; its cost is the expected cost `sum_k n_k c_k / sum_k n_k` (an unsure mud/clay patch is
+priced between the two), unseen cells the median ground cost. The feet add their verdict: where
+the adaptation module (4b) estimates grip < 0.3 or sinkage > 3 cm, a 1 m disc costs at least
+15 s/m. Costs are inflated over the robot's half width (0.5 m, max filter).
+
+**Route**: Dijkstra on the 8-connected grid, edge cost = mean cell cost × length, smoothed,
+followed by pure pursuit (2.5 m look-ahead, turn rate ≤ 0.4 rad/s, slower in turns). Three ways
+to know the ground: a **prior scan** (the whole field classified once before setting off), the
+**live camera** (a 4 m, ±35° cone classified every 0.5 s, re-planned every 1 s, a new route
+taken only if it costs < 85 % of the rest of the current one), or **both**.
+
 ## 5. Adaptation metrics
 
 Per walk (20 s, 0.8 m/s, heading held, sensor noise on), per case and walker (20 seeds):
@@ -138,7 +182,27 @@ Per walk (20 s, 0.8 m/s, heading held, sensor noise on), per case and walker (20
 110 kg, 20 walks of 20 s per case, 25 cases. Falls over all cases: walker as trained 48 %,
 with the slip reflex 32 % (surfaces 34 → 18 %, edges 73 → 49 %), at 62 % of its firm-ground
 speed instead of 82 % and a median cost of transport of 1.60 instead of 1.32. Training on
-random ground (domain randomisation, two tries) did not lower falls overall (46 %). Full table,
+random ground (domain randomisation, three tries; the third with per-foot slip inputs and the reflex in the training loop) did not beat the reflex on the original walker (30 % vs 37-51 %, 10 seeds). The adaptation module (section 4b) estimates sinkage well (R² 0.88, mean error 0.8 cm) and
+grip roughly (R² 0.46, mean error 0.14 in mu; grip only shows once a foot starts to slide).
+A teacher walker given the true ground facts still fell more than the original walker with
+the reflex (49 % vs 30 %, 10 seeds), so the fine-tuning, not missing information, is what
+fails. The estimate-driven reflex on the original walker, 20 fresh seeds per case: falls
+30.4 → 27.0 %, edges 41 → 30 %, at 0.37 instead of 0.45 m/s. Terrain-aware routes on 20 random mixed fields (34 × 16 m, 30 % firm, crossing 28 m,
+110 kg): falls per crossing straight 3.05, prior-scan route 1.05, prior scan + live camera 1.2,
+live camera alone 3.4; crossings without a fall 10 % / 65 % / 60 % / 30 %.
+Prior-scan route, tuned for zero falls (SIMULATION ONLY, PRELIMINARY, 20 fresh fields, seeds
+40-59, tuned on 10-19). Old route (classifier v1, estimate reflex): falls per crossing 1.20,
+clean 45 %, 76 s, 69 kJ. New defaults (classifier v2, 3 looks per block in the scan, any ground
+with a fall hazard above 0.01 per m kept out (+200 s/m), route may stray 7.5 m, no slip reflex
+on a planned route): 1.10, 55 %, 49 s, 62 kJ. Most remaining falls come with the knee motors
+near their heat limit: at 110 kg the knee runs at about 93 % of rated torque on firm ground
+(90 kg 85 %, 70 kg 76 %), and standing still does not cool it. What-if with knee/hip rated
+torque x1.15 (better cooling, `RATED_SCALE`): 0.35 falls, 70 % clean, 48 s, 58 kJ (x1.3 and
+x1.5 the same). 100 kg with today's motors: 0.80. The 7 falls left at x1.15 are on mud, snow
+or gravel the map knew about (no way round, or a cut corner), all while turning at the cap.
+Camera classifier v2 (width 32, 48 training fields, 14 epochs): 90.6 % on 6 unseen fields
+(v1 80 %); weakest clay 74 % (taken for mud, the safe direction).
+ Full table,
 run folders and the reading: `docs/project/STATUS.md`, section "Ground chaos". Figures:
 `reports/figures/ground_headline_carrier110.png`, `ground_trials_carrier110.png`,
 `ground_models.png`.

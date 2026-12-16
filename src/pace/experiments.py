@@ -313,7 +313,7 @@ def run_go1_finetune(cfg: Go1FinetuneConfig, echo=print) -> dict:
                                             {r: xy for r, (_, xy, _) in made.items()}))  # fmt: skip
     rows = finetune_go1(run, window, echo=echo, **kw)
     df = pd.DataFrame(rows)
-    first, last = df[df.iteration == 0], df[df.iteration == df.iteration.max()]
+    first, last = df[df.iteration == df.iteration.min()], df[df.iteration == df.iteration.max()]
     lines = ["# Go1 PPO fine-tune on Quincy patches with payload", "",
              "Simulation only, PRELIMINARY. Held-out Quincy patches (not used in training), "
              "forward command 0.8 m/s, 20 s, clean sensors.", "",

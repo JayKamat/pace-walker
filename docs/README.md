@@ -1,7 +1,9 @@
 # Docs
 
-Start with [../AGENTS.md](../AGENTS.md): the shared rules for both of us and our AI assistants.
-Read a doc only when the task needs it.
+New here? Read the main [README](../README.md) (what PACE is, results, quick start, how to
+reproduce each number), then [engineering/SETUP.md](engineering/SETUP.md). The final report
+and talk are in [../reports/final/](../reports/final/). Contributors and AI assistants start
+with [../AGENTS.md](../AGENTS.md), the shared rules.
 
 | Folder | Doc | What it covers |
 |---|---|---|
@@ -15,6 +17,10 @@ Read a doc only when the task needs it.
 | `engineering/` | [SETUP.md](engineering/SETUP.md) | Install, `pace doctor`, first run |
 | `engineering/` | [ARCHITECTURE.md](engineering/ARCHITECTURE.md) | Layers, registry, configs, runs, scaling, deploying |
 | `engineering/` | [DATA_DICTIONARY.md](engineering/DATA_DICTIONARY.md) | Every logged field, observation layout, reward terms |
+| `engineering/` | [GROUND_CHAOS.md](engineering/GROUND_CHAOS.md) | Obstacles and mixed ground: sensing, models, planning, results |
+| `../data/` | [data/README.md](../data/README.md) | What data ships in git, how to rebuild the rest, study scripts |
+| `../runs/` | [runs/README.md](../runs/README.md) | Shipped walker and ground models, which demo uses which |
+| `../reports/` | [reports/README.md](../reports/README.md) | Progress report, final report and talk, figures |
 | `process/` | [WORKFLOW.md](process/WORKFLOW.md) | Owners, hand-offs, branches and PRs |
 | `process/` | [COMMITS.md](process/COMMITS.md) | Commit message format |
 

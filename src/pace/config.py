@@ -228,6 +228,10 @@ class Go1FinetuneConfig:
     balance_weight: float = 0.0  # reward weight on the capture-point margin (pace.sim.balance)
     ground: dict | None = None  # pace.sim.ground.GroundRanges fields: random ground per episode
     forward_share: float = 0.0  # share of robots always commanded 0.8 m/s straight ahead
+    slip_obs: bool = False  # the walker also feels each foot slip (pace.sim.go1.SLIP_N inputs)
+    reflex: dict | None = None  # pace.sim.ground.SlipGovernor fields: the reflex in the loop
+    resume: str = ""  # rsl_rl model_<n>.pt of an interrupted run to continue from
+    ext_obs: bool = False  # the walker gets the true ground facts (RMA phase 1, pace.adapt)
 
     def validate(self) -> None:
         # heavy-load studies may go past the project's 0-40 % range, up to twice body mass

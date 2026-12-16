@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PACE final report</title>
+<style>
+@page { size: Letter; margin: 0.45in 0.5in 0.42in 0.5in; }
+* { box-sizing: border-box; }
+body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 8.7pt; line-height: 1.27;
+  color: #1d1d1b; margin: 0; }
+h1 { font-size: 15.5pt; margin: 0; letter-spacing: -0.2pt; }
+.sub { font-size: 9.4pt; color: #555; margin: 1pt 0 0; }
+.meta { font-size: 8.6pt; margin: 3pt 0 0; }
+.meta b { font-weight: 600; }
+.note { font-size: 7.9pt; color: #6b4a12; background: #fbf3e4; border-left: 2.5pt solid #e69138;
+  padding: 2.5pt 6pt; margin: 5pt 0 4pt; }
+h2 { font-size: 10.6pt; margin: 7pt 0 2.5pt; padding-bottom: 1pt; border-bottom: 0.6pt solid #c9c8c2;
+  break-after: avoid; }
+h3 { font-size: 9pt; margin: 4.5pt 0 1.5pt; break-after: avoid; }
+p { margin: 0 0 3.6pt; }
+ul { margin: 0 0 3.6pt; padding-left: 12pt; }
+li { margin-bottom: 1.2pt; }
+code, .mono { font-family: Menlo, "SF Mono", Consolas, monospace; font-size: 7.7pt; }
+a { color: #1a5fb4; text-decoration: none; }
+figure { margin: 3pt 0 5pt; break-inside: avoid; }
+figure img { width: 100%; display: block; margin: 0 auto; }
+figure img.w86 { width: 86%; }
+figure img.w94 { width: 94%; }
+figcaption { font-size: 7.7pt; color: #444; margin-top: 2pt; line-height: 1.25; }
+figcaption b { color: #1d1d1b; }
+table { border-collapse: collapse; width: 100%; font-size: 7.8pt; margin: 2pt 0 5pt; break-inside: avoid; }
+th, td { border-bottom: 0.5pt solid #dcdbd5; padding: 1.6pt 4pt; text-align: left; vertical-align: top; }
+th { border-bottom: 0.9pt solid #777; font-weight: 600; background: #f6f5f1; }
+td.n { white-space: nowrap; }
+.good { color: #2f7a47; font-weight: 600; }
+.cols2 { column-count: 2; column-gap: 14pt; }
+.cols2 p, .cols2 li { break-inside: avoid; }
+.arch { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3.5pt; margin: 3pt 0 2pt; }
+.box { border: 0.8pt solid #e69138; border-radius: 3pt; padding: 2.5pt 4pt; font-size: 7.1pt;
+  line-height: 1.22; background: #fffaf2; position: relative; }
+.box b { display: block; font-size: 7.8pt; color: #7a4a06; }
+.box .m { font-family: Menlo, monospace; font-size: 6.5pt; color: #555; }
+.box:not(:last-child)::after { content: "\25B6"; position: absolute; right: -5.6pt; top: 40%;
+  font-size: 5.5pt; color: #b0761e; }
+.infra { border: 0.8pt solid #6fa8dc; border-radius: 3pt; background: #f2f7fc; font-size: 7.1pt;
+  padding: 2.5pt 5pt; margin: 0 0 3pt; line-height: 1.25; }
+.infra b { color: #1f4e79; }
+.refs { column-count: 2; column-gap: 14pt; font-size: 6.9pt; line-height: 1.2; padding-left: 14pt;
+  margin: 0; }
+.refs li { margin-bottom: 1pt; break-inside: avoid; }
+.pb { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>PACE: Payload-Aware, Cost-Efficient Walking over Real Terrain</h1>
+<p class="sub">CS 5130 Applied Programming and Data Processing for AI · Final report · Theme 4: Reasoning, Search and Decision Systems</p>
+<p class="meta"><b>Authors:</b> Jagannath Kamat, Henry Mitrano &nbsp;·&nbsp; Northeastern University
+&nbsp;·&nbsp; <b>GitHub:</b> <a href="https://github.com/JayKamat/pace-walker">github.com/JayKamat/pace-walker</a></p>
+<div class="note"><b>Simulation only.</b> Every result comes from MuJoCo simulation. The 85.5 kg heavy
+carrier is a hypothetical robot. Each number is listed with the run and command that produced it in
+<code>docs/project/STATUS.md</code>; status labels follow that file (all results are PRELIMINARY).</div>
+
+<h2>1. Summary</h2>
+<p><b>Problem.</b> A legged robot that carries a load across rough ground fails in an expensive way: it
+falls. Loaded robots sent along the shortest path meet steep, soft or slippery ground and moving
+obstacles, and each fall costs far more than the time or energy saved. PACE asks: <i>how and where should
+a four-legged robot walk with a load so that each job costs the least?</i> It is a planning system under
+uncertainty that prices every route in one currency:
+<span class="mono">cost&nbsp;($) = time + energy + C<sub>fall</sub> × (−ln P(no fall))</span>.</p>
+<p><b>Inputs and outputs.</b> Input: a site's public lidar elevation map, a start and a goal, and a
+payload in kg. Output: a route (a list of <i>(x, y)</i> points in meters), and for that route the
+expected time, battery energy, falls and dollar cost per trip; on the move, the walker's 12 joint targets
+every 20 ms. <i>Example (job A, Quincy Quarries, MA, 60 kg):</i> the shortest route is 360 m and the
+walker fell 9.9 times per trip on it, for an expected $19,800 per trip; PACE's least-cost route is
+406 m, walked 30 times with 0 falls, 0.24 kWh and $6.99 per trip.</p>
+<p><b>Why it matters.</b> Sites such as quarries, construction sites, disaster areas and farms need
+loads moved over ground that wheels cannot cross. The cost of such a job is dominated by falls and
+operator time, not electricity, so the value is in choosing the route and the load. A dollar price per
+job also tells an operator which jobs suit a walker; drones and wheeled carriers are complementary
+options for other jobs.</p>
+<p><b>Data and results.</b> USGS 1 m lidar of Quincy Quarries and 29,000+ simulated walks. With PACE,
+the 110 kg carrier finishes 97 % of job A trips clean (39 % without its lidar), the least-cost route has
+0 falls against 9.9 on the shortest, the energy model predicts power on unseen ground with R² 0.95,
+obstacles are hit 1.6 % of the time (52 % blind), and falls on mixed ground drop from 48 % to 27 %.</p>
+
+<figure>
+<img class="w86" style="width:80%" src="img/stages.jpg" alt="Six simulated robots and scenes">
+<figcaption><b>Figure 1. Six stages, one job.</b> (1) the course robot, 0.22 kg; (2) Unitree Go1 with a
+PPO walker, 12.7 kg; (3) the heavy carrier, a Go1 scaled 1.886× to 85.5 kg with real actuator limits;
+(4) the lidar walker with 110 kg on job A; (5) obstacle avoidance; (6) 13 ground types. Frames from
+<code>pace film</code> renders. Simulation only.</figcaption>
+</figure>
+
+<h2>2. Data</h2>
+<p><b>Real terrain.</b> A 600 m window of the USGS 3D Elevation Program 1 m digital elevation model
+[17] at Quincy Quarries, MA, fetched on first use from the public bucket and cached as
+<code>data/raw/quincy/quincy_600m.npz</code>. It becomes (a) a 2 m planning grid with per-cell grade,
+roughness (spread around a 9 m plane fit) and 90th-percentile slope, (b) 150 patches of 30 m for walking
+studies, and (c) a 5 cm heightfield under the robot in the simulator. Job A crosses the quarry walls.</p>
+<p><b>Simulated walks (29,460).</b> Each walk is logged as one typed record (site, tile, heading, load,
+walker, seed, fall, stall, time, distance, energy) to CSV or Parquet partitioned by site and read with
+DuckDB. The largest set is 21,600 walks of the heavy carrier on the 150 patches (4 headings × 3 levels of
+hidden rocks × 0/30/60/90 kg × 0.5/0.8/1.1 m/s, 14 min on 13 workers), plus 3,360 balance stress walks,
+2,880 walks on generated slope tiles (course robot and Go1), 900 job A trips (blind vs lidar walker),
+480 obstacle trips and 240 priced-route trips.</p>
+<p><b>Preprocessing and splits.</b> Lidar is resampled to the heightfield and terrain features are
+computed per cell. Sensors get noise during training and testing: 3 cm per lidar point, a ±5 cm bias per
+episode, 5 % dropped points and occluded blocks. Falls in a walk's first meter are start-up failures and
+are left out of the terrain hazards. Models are scored on <i>held-out patches</i> (5 folds split by
+patch; 40 to 60 patches never used in training), and tuning and testing use disjoint seeds (for example,
+ground routes tuned on seeds 10–19 and tested on 40–59).</p>
+
+<h2>3. System architecture and method</h2>
+<div style="break-inside: avoid">
+<div class="arch">
+  <div class="box"><b>① Terrain</b>USGS lidar → 2 m grid, 30 m patches, 5 cm heightfield<div class="m">pace.terrain, play</div></div>
+  <div class="box"><b>② Simulator</b>MuJoCo, payload, motor torque + heat, 13 grounds<div class="m">pace.sim</div></div>
+  <div class="box"><b>③ Walker</b>PPO policy, 83 inputs → 12 joint targets, 50 Hz<div class="m">pace.train</div></div>
+  <div class="box"><b>④ Walk table</b>typed records → CSV / Parquet, DuckDB<div class="m">pace.core, data</div></div>
+  <div class="box"><b>⑤ Models</b>effort regression, logistic fall hazard, ground costs<div class="m">studies, ground_nav</div></div>
+  <div class="box"><b>⑥ Planner + cost</b>least-$ search on 8-neighbour grid; ground map<div class="m">studies, ground_nav</div></div>
+  <div class="box"><b>⑦ On the move</b>obstacle tracker + 3 s rollouts; grip/sink reflex<div class="m">sim.chaos, ground</div></div>
+</div>
+<div class="infra"><b>Infrastructure under every stage:</b> typed contracts in <code>pace.core</code>
+(<code>WalkRecord</code>, <code>HeightTile</code>, <code>Route</code>) · name → factory registries for robots,
+walkers, terrains · YAML experiments validated into dataclasses · <code>pace run &lt;yaml&gt;</code> → run
+folder with config, git commit, versions, seeds · one <code>pace</code> CLI · import-layering test · CI.</div>
+</div>
+
+<h3>3.1 Engineering</h3>
+<p><b>Separation of concerns.</b> One Python package, <code>pace</code>, built on standard libraries [21], with a subpackage per stage. Stages
+exchange only the typed records in <code>pace.core</code>; a unit test scans every import and fails if a
+stage imports another sideways. New robots, walkers and terrains are one registered factory, so an
+experiment selects them by name. <b>Reproducible runs.</b> Each experiment is a YAML file validated into a
+dataclass: unknown keys and out-of-range values are errors, so a typo never falls back to a default.
+<code>pace run</code> writes a run folder with the exact config and a manifest (git commit and dirty flag,
+package versions, platform, seeds, timings, outputs). Parallel runs (<code>--workers N</code>) are
+tested to equal serial runs. <b>Environment isolation.</b> Python 3.12 and every dependency pinned by
+<code>uv.lock</code>; the robot code is a git submodule at a fixed commit; external models are fetched at
+pinned commits; a Dockerfile gives a headless Linux image; <code>pace doctor</code> checks the setup.
+<b>Error handling.</b> Bad configs fail fast with the field name; simulator tests skip cleanly without
+MuJoCo; training resumes from its last checkpoint after a crash (<code>resume=</code>); a memory-guard
+script stops runaway training. <b>Quality.</b> 176 automated tests (unit, simulator, contract) pass, Ruff lint
+and format are clean, and CI runs both on every pull request.</p>
+
+<h3>3.2 Robot, walker and learning</h3>
+<p>We moved up a ladder of robots when each one stopped answering the question. The course's 0.22 kg
+Leaper [2] in MuJoCo [1] has 150 N·m motors, so a payload barely changes it; a 15 kg scaled version with a
+CMA-ES-tuned trot [10] and a SAC walker [9] showed the load effect but was slow on rough ground. The Unitree Go1 [3] (12.7 kg) walks with
+MuJoCo Playground's PPO policy [4], which we converted from ONNX to PyTorch (outputs match to 3e-6) and
+fine-tuned on Quincy patches with rsl_rl PPO [5, 7]: 256 robots in parallel on a laptop CPU, about
+10 min. The <b>heavy carrier</b> is the Go1 scaled 1.886× (85.5 kg) so that each joint matches the
+strongest electric actuator we found (450 N·m peak, 145 N·m rated [20]), with a motor heat model: once a
+joint's running RMS torque passes its rated value it is held there until it cools. The <b>walker
+network</b> maps 83 inputs (body motion 9, joint angles, speeds and last action 36, command 3, and 35
+lidar heights on a 7 × 5 grid ahead) through 512 → 256 → 128 swish layers to 12 joint targets
+<i>q* = q<sub>stand</sub> + 0.5·tanh(·)</i>, tracked by a PD loop every 4 ms. It learns with clipped
+PPO (GAE [6] γ 0.97, λ 0.95) under physics and sensor randomisation. The lidar inputs start with zero
+weights, so training begins from the blind walker and can only add to it.</p>
+
+<h3>3.3 Models, cost and route planning</h3>
+<p>From the 21,600 patch walks we fit an <b>effort model</b>: battery power and achieved speed as linear
+least-squares functions of 11 physics-shaped terms (speed, total mass, lifting power uphill and downhill,
+roughness, steepness, hidden rocks), and fall and stall hazards per meter as logistic models. Battery
+power is built joint by joint from motor torque (copper loss, gearbox and driver efficiency, 150 W for
+computer and lidar). Each edge of the 2 m grid's 8-neighbour graph gets a direction-dependent price,
+<span class="mono">$ = t·$48.4/h + kWh·$0.145 + C<sub>fall</sub>·(−ln(1 − p))</span> with
+C<sub>fall</sub> = $2,000 (an assumption, swept $500–10,000), choosing the cheapest of three speeds per
+edge; robot and operator rates come from list prices and BLS wages [18, 19]. Dijkstra's algorithm [12]
+(A* [11] with a zero heuristic) returns the least-$ route; the same search with length, energy or time
+as the weight gives the baselines.</p>
+
+<h3>3.4 On the move: obstacles and ground</h3>
+<p><b>Obstacles.</b> A 360°, 8-layer, 10 Hz lidar returns noisy obstacle points. Points are clustered into
+tracks smoothed by an α-β filter [16] (<i>x̂ ← x̂ + α·r, v̂ ← v̂ + (β/Δt)·r</i>), and each track is
+predicted 3 s ahead with an uncertainty σ(t) that grows with time. Every 0.1 s the planner rolls out a
+set of (forward, turn) commands and keeps the cheapest under
+<span class="mono">to_go + λ·Σ−ln(1−p<sub>fall</sub>) + Σ H·f·e<sup>−c/σ</sup></span>, where c is the
+predicted gap and <i>f = (m<sub>robot</sub> + m<sub>load</sub>)/m<sub>robot</sub></i> prices a hit by the
+moving mass (×2.29 at 110 kg), so the safety gap widens with load (1.0 → 1.6 m).
+<b>Ground.</b> Each foot stands on one of 13 grounds with Bekker pressure-sinkage [13] and Janosi shear
+grip [14]. The robot never sees the ground type: a 1-D convolutional network over its last ~1 s of joint
+and IMU readings estimates grip and sinkage (RMA-style [8]; sinkage R² 0.88), and a slip reflex slows it
+when the feet slip, grip is low or the feet sink. Ahead of time, a small camera CNN (91 % right on unseen
+fields) maps ground types at 0.25 m; each ground gets a cost <i>c<sub>g</sub> = 1/v<sub>g</sub> + 300
+s·λ<sub>g</sub></i> from its own trials (λ<sub>g</sub> = falls per m), risky grounds and slopes over 12°
+are kept out, and Dijkstra plans around them.</p>
+<p><b>Trade-offs and challenges.</b> (1) Most early heavy-load falls were a simulator shortcut: the
+scenes ran MuJoCo's contact solver for one iteration; with 100 iterations, clean 75 kg trips rose from 91
+to 99 %, at no cost in run time. (2) Motor heat, not the route, sets the payload ceiling (today's motors
+about 60 kg at 98 % clean; knees cooled +20 % about 85 kg). (3) Three attempts to fine-tune the walker on
+mixed ground did not beat a one-line slip reflex on the original walker, so the reflex was kept. (4) A
+gimbal that held the load level made no measurable difference and was dropped.</p>
+
+<h2>4. Evaluation</h2>
+<p><b>Metrics.</b> Clean trips (no fall and no stall), falls per trip or crossing, share of obstacles hit,
+trip time, battery kWh, $ per trip, and held-out R². Baseline and PACE run on the same routes and loads; PACE
+is always scored on seeds or fields it was not tuned on.</p>
+<table>
+<tr><th>Question (110 kg unless noted)</th><th>Baseline</th><th>PACE</th><th>Sample</th></tr>
+<tr><td>Walker on job A's route, clean trips</td><td class="n">blind walker 39 %</td><td class="n good">lidar walker 97.3 %</td><td>150 trips per load</td></tr>
+<tr><td>Route at 60 kg: falls and $ per trip</td><td class="n">shortest 9.9, $19,800</td><td class="n good">least-$ 0, $6.99</td><td>30 walked trips per route</td></tr>
+<tr><td>Obstacles hit, first 122 m of job A</td><td class="n">blind 51.8 %</td><td class="n good">1.6 %</td><td>≈690 obstacles, 10 trips per point</td></tr>
+<tr><td>Falls over 25 ground cases (surfaces, edges, slopes)</td><td class="n">as trained 48 %</td><td class="n good">+ reflex 32 %; estimate-driven 27 %</td><td>20 walks per case (27 %: fresh seeds, where the plain reflex gives 30 %)</td></tr>
+<tr><td>Falls per 28 m crossing of mixed ground</td><td class="n">straight line 3.05</td><td class="n good">prior-scan route 1.10</td><td>20 unseen fields each</td></tr>
+<tr><td>Whole 360 m job A with ground types (knee cooling what-if)</td><td class="n">ground-blind 3 falls, 721 s</td><td class="n good">0 falls, 527 s</td><td>one curated layout, one run</td></tr>
+<tr><td>Go1 on held-out Quincy patches, 40 % load (falls)</td><td class="n">pretrained 70 %</td><td class="n good">fine-tuned 19 ± 5 %</td><td>40 patches, 4 training seeds</td></tr>
+<tr><td>Course robot on job A (falls per run)</td><td class="n">shortest, stock trot 32.3</td><td class="n good">least-cost, terrain-aware 1.2</td><td>54 runs</td></tr>
+</table>
+
+<figure>
+<img src="img/results.png" alt="Four bar charts of results">
+<figcaption><b>Figure 2. Baseline (grey) vs PACE (green).</b> (a) Clean job A trips by load, blind vs lidar
+walker. (b) Falls and expected $ per trip for four routes at 60 kg. (c) Obstacles hit as each part of the
+obstacle system is added. (d) Falls per crossing of mixed ground; * a +15 % knee cooling hardware
+what-if. Drawn by <code>reports/final/make_figures.py</code> from STATUS.md. Simulation only.</figcaption>
+</figure>
+
+<p><b>Quantitative reading.</b> The lidar matters most at the limit: at 90 kg both walkers are nearly
+clean, at 110 kg only the lidar walker is. Route choice turns a route that is never clean into one that
+always is, for 13 % more distance. For obstacles, seeing alone cuts hits from 52 to 19 %; predicting
+where moving obstacles will be is the big step (2.5 %); pricing hits by load adds a smaller gain. The
+effort model's predictions on held-out patches reach R² 0.947 for power and 0.906 for speed; a
+gradient-boosted tree model, used as a reference, reaches 0.959 and 0.92, so the 11-term formula was
+kept for being explainable at almost no loss.</p>
+
+<figure>
+<img class="w94" src="img/scenes.jpg" alt="Simulation frames and the obstacle trip map">
+<figcaption><b>Figure 3. Qualitative results.</b> (A) the lidar walker's height scan and joint outputs at
+110 kg; (B) a rock avoided with the load-priced safety ring; (C) a course of mud, sand and grass with the
+estimate-driven slip reflex slowing the robot; (D) one showcase 122 m obstacle trip on the lidar map (green easy, red steep). Simulation only.</figcaption>
+</figure>
+
+<p><b>Failure cases.</b> Ice is out of reach at 110 kg (85 % of walks fall). The fall model ranks routes
+correctly but its counts are off: about 0.3 falls per trip predicted on the clean routes (0 walked) and
+5.4 on the shortest (9.9 walked). At 4 obstacles per 10 m the wider load-priced gap forces more dodging,
+and dodging itself causes falls (2.0 vs 1.2 per trip). A live camera alone does worse than a straight line
+(3.4 falls per crossing) because it sees bad ground too late. Under stress, the walker has sharp cliffs:
+control lag past 60 ms, motors below 70 % strength, and any combination of moderate stresses always ends
+in a fall; a balance-aware retrain with a capture-point reward [15] cut stress falls from 369 to 301 of 840.
+<b>Edge cases.</b> The 2 m grid missed a 20–28° drop beside the goal (fixed by a 0.5 m re-plan of the
+route's band); a ground-only planner, left unconfined, detoured around a puddle onto a 20–34° bank and
+fell 11 times, which led to the slope keep-out. <b>Limitations.</b> Simulation only, one site, one
+hypothetical heavy robot; the camera classifier sees painted simulator textures, easier than real
+images; prices and C<sub>fall</sub> are assumptions; a held-out second site and a drone comparison
+remain to be done. <b>Performance vs complexity.</b> Electricity is cents per trip while time and
+falls are dollars, so a simple energy model suffices and effort is better spent on fall risk. The α-β
+tracker is cheap and gives the largest obstacle gain; the load-priced gap costs 8 % more trip time
+(215 vs 198 s at 4 per 10 m). A one-line reflex beat three 8–16 min PPO fine-tunes on mixed ground.</p>
+
+<h2>5. Ethical considerations</h2>
+<p><b>Over-reliance on simulation.</b> A reader could take "97 % clean at 110 kg" as a real-world safety
+figure. Mitigation: every figure, film and table carries SIMULATION ONLY and a status label, results are
+reported as comparisons rather than absolute guarantees, and the proposed path to a real robot starts with
+tethered tests on firm ground. <b>Safety around people.</b> A 195 kg moving mass near workers is a real
+hazard, and our simulated people do not react to the robot. Mitigation: the safety gap grows with load,
+hits are priced by moving mass, risky ground is kept out rather than priced, and any deployment would
+need certification and a human operator with a stop. <b>Data.</b> Terrain is public, anonymous lidar; no
+personal data is collected.</p>
+
+<h2>6. Reproducing the results</h2>
+<p><span class="mono">git clone --recurse-submodules https://github.com/JayKamat/pace-walker</span>, then
+<span class="mono">uv sync --all-extras</span>, <span class="mono">uv run pace doctor</span> and
+<span class="mono">uv run pytest</span>. The trained walkers ship in the repository at the paths the code
+expects, so the studies run without retraining: for example <span class="mono">uv run pace chaos --seeds
+10 --workers 4</span> (obstacles), <span class="mono">uv run pace ground --seeds 20 --workers 4</span>
+(ground), <span class="mono">uv run pace stress --seeds 30 --workers 4</span> (balance), and
+<span class="mono">uv run pace demo &lt;name&gt;</span> or <span class="mono">pace film</span> to watch a
+run. Training is one command per walker, e.g. <span class="mono">uv run pace run
+configs/experiments/go1_hl_cool_lidar.yaml</span>. The README maps every result to its command.</p>
+
+<h2>7. Statement of contributions</h2>
+<p><b>Jagannath Kamat:</b> simulator and robots (payload, scaled and heavy-carrier models, motor heat and
+contact settings), walkers and training (gait tuning, SAC, PPO fine-tunes, the lidar walker), Quincy terrain
+in the simulator and route following, the energy and cost studies, the obstacle and ground systems,
+repository engineering (package, CLI, configs, tests, CI), demos and films, and the final talk and report.
+<b>Henry Mitrano:</b> baseline gait and payload experiments (gait-shape, cadence-load and easy-terrain
+screens), simulator setup on Intel macOS, the terrain, data, model, planner and cost interfaces, and the
+presentation slides. Both authors shaped the research question and reviewed each other's work.</p>
+
+<h2>8. References</h2>
+<ol class="refs">
+<li>E. Todorov, T. Erez, Y. Tassa. MuJoCo: A physics engine for model-based control. IROS, 2012.</li>
+<li>ARC-RL: Leaper robot model, environments and CPG trot. GitHub CarloRomeo427/ARC_RL, commit abca8c8.</li>
+<li>K. Zakka, Y. Tassa and MuJoCo Menagerie contributors. MuJoCo Menagerie. GitHub google-deepmind/mujoco_menagerie, 2022.</li>
+<li>K. Zakka et al. MuJoCo Playground. arXiv:2502.08844, 2025.</li>
+<li>J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. Proximal policy optimization algorithms. arXiv:1707.06347, 2017.</li>
+<li>J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel. High-dimensional continuous control using generalized advantage estimation. ICLR, 2016.</li>
+<li>N. Rudin, D. Hoeller, P. Reist, M. Hutter. Learning to walk in minutes using massively parallel deep reinforcement learning. CoRL, 2022 (rsl_rl).</li>
+<li>A. Kumar, Z. Fu, D. Pathak, J. Malik. RMA: Rapid motor adaptation for legged robots. RSS, 2021.</li>
+<li>T. Haarnoja, A. Zhou, P. Abbeel, S. Levine. Soft actor-critic. ICML, 2018.</li>
+<li>N. Hansen, A. Ostermeier. Completely derandomized self-adaptation in evolution strategies. Evolutionary Computation 9(2), 2001.</li>
+<li>P. Hart, N. Nilsson, B. Raphael. A formal basis for the heuristic determination of minimum cost paths. IEEE Trans. SSC 4(2), 1968.</li>
+<li>E. W. Dijkstra. A note on two problems in connexion with graphs. Numerische Mathematik 1, 1959.</li>
+<li>M. G. Bekker. Introduction to Terrain-Vehicle Systems. University of Michigan Press, 1969.</li>
+<li>Z. Janosi, B. Hanamoto. The analytical determination of drawbar pull as a function of slip for tracked vehicles in deformable soils. 1st Int. Conf. ISTVS, 1961.</li>
+<li>J. Pratt, J. Carff, S. Drakunov, A. Goswami. Capture point: a step toward humanoid push recovery. Humanoids, 2006.</li>
+<li>P. R. Kalata. The tracking index: a generalized parameter for α-β and α-β-γ target trackers. IEEE Trans. AES 20(2), 1984.</li>
+<li>U.S. Geological Survey. 3D Elevation Program 1 m DEM, tile USGS_1M_19_x33y468_MA_CentralEastern_2021_B21.</li>
+<li>U.S. Energy Information Administration. Electric Power Monthly, average commercial price; U.S. BLS / O*NET, robotics technicians wages, May 2025.</li>
+<li>Unitree B2 list price (reseller) for the robot rate; Boston Dynamics Spot and Unitree B2 published battery and runtime specifications.</li>
+<li>MyActuator RMD-X15-450 actuator specifications (reseller datasheet copies).</li>
+<li>Software: PyTorch (Paszke et al., NeurIPS 2019); Gymnasium; NumPy (Harris et al., Nature 2020); pandas; SciPy; scikit-learn; DuckDB (Raasveldt, Mühleisen, SIGMOD 2019); Apache Arrow; Matplotlib (Hunter, 2007); Typer; uv; pytest; Ruff.</li>
+</ol>
+</body>
+</html>

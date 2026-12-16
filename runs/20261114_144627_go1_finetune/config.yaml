@@ -1,0 +1,25 @@
+iterations: 6000
+num_envs: 512
+workers: 14
+steps_per_env: 24
+loads:
+- 0.0
+- 0.4
+flat_share: 0.6
+patch_m: 20.0
+max_p90_deg: 30.0
+critic_warmup: 30
+eval_every: 500
+eval_patches: 12
+eval_loads:
+- 0.0
+- 0.2
+- 0.4
+seed: 0
+lr: 0.0003
+entropy: 0.01
+init_std: 0.8
+robot: anymal_c
+init: scratch
+job: ''
+route_share: 0.0
