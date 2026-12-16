@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
+EXT_N = pytest.importorskip("pace.sim.go1").EXT_N  # needs the sim extra (gymnasium)
 
-from pace.sim.go1 import EXT_N  # noqa: E402
 from pace.train import adapt  # noqa: E402
 
 
