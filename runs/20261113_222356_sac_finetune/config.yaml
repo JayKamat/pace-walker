@@ -1,0 +1,12 @@
+base: runs/20261113_211543_sac_train
+stages:
+- 0.1
+- 0.2
+- 0.4
+stage_steps: 200000
+stop_frac: 0.9
+unloaded_every: 5
+eval_every: 10000
+eval_episodes: 5
+start_steps: 5000
+workers: 3

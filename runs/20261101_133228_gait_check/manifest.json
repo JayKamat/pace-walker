@@ -1,0 +1,34 @@
+{
+  "name": "gait_check",
+  "run_id": "20261101_133228_gait_check",
+  "started": "2026-11-01T13:32:28",
+  "command": "pace gait-check --workers 4",
+  "git_commit": "1102866b78d32d7a5f0f4093ab37d3a7d13073c7",
+  "git_dirty": true,
+  "python": "3.12.14",
+  "platform": "Darwin arm64",
+  "packages": {
+    "pace": "0.1.0",
+    "mujoco": "3.17.0",
+    "gymnasium": "1.4.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.0",
+    "torch": "2.15.0",
+    "scikit-learn": "1.9.1"
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "label": "simulation only",
+  "outputs": {
+    "results": "runs/20261101_133228_gait_check/results.csv",
+    "summary": "runs/20261101_133228_gait_check/summary.md"
+  },
+  "finished": "2026-11-01T13:32:30",
+  "episodes": 45,
+  "grid_seconds": 2.81
+}

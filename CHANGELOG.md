@@ -5,6 +5,18 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 ## Unreleased
 
+- Final submission: 4-page report and 7-slide talk in `reports/final/`, with
+  `make_figures.py` for its results chart; README rewritten as a reproduction guide (results
+  with the command behind each, quick start, demos, how it works, layout).
+- Shipped in git so a fresh clone reproduces the demos and studies: the final walkers and run
+  records (`runs/README.md`), the ground adaptation module and camera classifiers
+  (`runs/ground_models/`), the walk table, the Quincy lidar window and the study scripts and
+  results (`data/README.md`). Videos and the largest Parquet file stay on the team Drive.
+- Docs: index points to the final report, data and runs guides; setup notes the repo is public;
+  the roadmap records where the plan ended.
+- Ground chaos: RMA-style ground estimator (`pace ground-adapt`), terrain-aware walking with a
+  camera ground classifier and prior-scan routes (`pace ground-nav`), curated job A ground layout.
+
 - Sensor view: one height network wrapped on the ground around the robot. The walker's 35
   scan inputs are its white nodes and links (at the heights it read), the same grid continues
   around it as a faint mesh draped on the true ground; replaces the cyan mesh and rays.

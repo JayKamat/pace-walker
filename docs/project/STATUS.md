@@ -3,6 +3,10 @@
 Where the project stands, with the runs behind each number. Simulation only throughout.
 Update this file in the same PR as the work it describes. Plan: [ROADMAP.md](ROADMAP.md).
 
+**Final submission:** the report [reports/final/final_report.pdf](../../reports/final/final_report.pdf)
+and the main [README](../../README.md) summarize the headline numbers below; the sections
+further down hold every run folder and reading. Shipped walkers: [runs/README.md](../../runs/README.md).
+
 Runs below: Jay's MacBook (Apple Silicon), macOS, Python 3.12.14, MuJoCo 3.17.0,
 gymnasium 1.4.0, torch 2.15.0, ARC-RL `abca8c8`, 29 Oct 2026.
 

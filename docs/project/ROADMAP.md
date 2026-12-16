@@ -38,7 +38,7 @@ Where each piece lives is in [DECK_MAP.md](DECK_MAP.md). Tick a box in the PR th
 - [ ] Tile features and k-means terrain classes; DBSCAN unknown flag (Henry)
 - [ ] Logistic and boosted-tree models, calibration, leave-one-site-out scores (Henry)
 - [ ] Slots 30, 31 (walker), 38, 39, 40 (models) (Jay, Henry)
-- [ ] Progress report: `reports/progress_report/` (both)
+- [x] Progress report: `reports/progress_report/` (both)
 
 ## 3. Optimize: plan routes and price jobs in dollars
 
@@ -57,5 +57,22 @@ Where each piece lives is in [DECK_MAP.md](DECK_MAP.md). Tick a box in the PR th
 - [ ] Held-out site evaluation with 95 % intervals, `pace eval run` (both)
 - [ ] Failure gallery videos (Jay)
 - [ ] Slots 65, 66 (both)
-- [ ] Release checklist (slide 64), README, tests covering most functions (Jay)
-- [ ] Final talk and final report: `reports/final/` (both)
+- [x] Release checklist (slide 64), README, tests covering most functions (Jay)
+- [x] Final talk and final report: `reports/final/` (both)
+
+## Where the plan ended (final submission)
+
+The project changed course as results came in. What replaced each open box above:
+
+| Open box | What happened |
+|---|---|
+| SAC walkers; CMA-ES trot | SAC walked flat ground only and could not steer. The walkers became PPO fine-tunes of a pretrained Go1 policy (`pace.train.go1_ppo`), then a heavy carrier with real motor limits and a lidar walker. CMA-ES survives as the terrain-aware trot settings in `pace play --terrain-gait`. |
+| Terrain tiles, real lidar tiles in the simulator | Quincy job A lidar (USGS 3DEP 1 m) walked as height grids, 21,600 patch walks; `terrain.load_site` for more sites was not built. |
+| Walk table storage, semantic layer, tile features, models | Done as study scripts under `data/interim/cost/scripts/` (walk table CSV/Parquet, least-squares and logistic effort models, held-out patch R²); the `pace.data` / `pace.models` interfaces stay stubs with contract tests. |
+| A* / Dijkstra, cost per job, safety guards | Dijkstra (A* with a zero heuristic) over a 2 m grid with 8 headings in `route_cost.py`, job A routes priced in dollars; keep-outs for risky ground and steep slopes in `pace.ground_nav`. Value iteration and the `pace.planner` / `pace.cost` modules were not built. |
+| Held-out site evaluation | Not done: one site (Quincy). Held-out tests are held-out patches, seeds and random fields instead. |
+| Failure gallery | Films from `pace film` and the demos (`pace demo`), including falls. |
+
+Results and their status labels: [STATUS.md](STATUS.md). The final report:
+[reports/final/final_report.pdf](../../reports/final/final_report.pdf).
+

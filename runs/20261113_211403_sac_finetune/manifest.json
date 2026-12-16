@@ -1,0 +1,33 @@
+{
+  "name": "sac_finetune",
+  "run_id": "20261113_211403_sac_finetune",
+  "started": "2026-11-13T21:14:03",
+  "command": "pace run configs/experiments/sac_finetune.yaml stage_steps=6000 eval_every=3000 eval_episodes=2 start_steps=1000 workers=3",
+  "git_commit": "77527982aa56a1d3d15e2acc08589ed71da955a4",
+  "git_dirty": true,
+  "python": "3.12.14",
+  "platform": "Darwin arm64",
+  "packages": {
+    "pace": "0.1.0",
+    "mujoco": "3.17.0",
+    "gymnasium": "1.4.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.0",
+    "torch": "2.15.0",
+    "scikit-learn": "1.9.1"
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "label": "simulation only",
+  "outputs": {
+    "curve": "runs/20261113_211403_sac_finetune/curve.csv",
+    "summary_md": "runs/20261113_211403_sac_finetune/summary.md"
+  },
+  "finished": "2026-11-13T21:15:06",
+  "evaluations": 48,
+  "train_seconds": 62.27,
+  "base_run": "20261113_211117_sac_train"
+}

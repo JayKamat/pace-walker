@@ -1,0 +1,25 @@
+job,route,gait,load_frac,seed,reached,time_min,falls,stalls,route_m,walked_m,assisted_m,unaided_frac,plan_p_fall,walker,payload_kg
+A,least_cost,go1_go1_finetuned,0.5847953216374269,0,True,8.5,1,1,393.2,377.1,4.8,0.988,0.0702,top-box walker,50
+A,least_cost,go1_go1_finetuned,0.5847953216374269,1,True,8.5,1,1,393.2,377.1,4.8,0.988,0.0702,top-box walker,50
+A,least_cost,go1_go1_finetuned,0.5847953216374269,2,True,8.5,1,1,393.2,377.1,4.8,0.988,0.0702,top-box walker,50
+A,least_cost,go1_go1_finetuned,0.8771929824561403,0,True,14.58,25,10,393.2,345.6,77.5,0.803,0.0702,top-box walker,75
+A,least_cost,go1_go1_finetuned,0.8771929824561403,1,True,14.58,25,10,393.2,345.6,77.5,0.803,0.0702,top-box walker,75
+A,least_cost,go1_go1_finetuned,0.8771929824561403,2,True,14.58,25,10,393.2,345.6,77.5,0.803,0.0702,top-box walker,75
+A,shortest,go1_go1_finetuned,0.5847953216374269,0,True,10.72,17,8,360.1,363.1,50.0,0.861,1.0,top-box walker,50
+A,shortest,go1_go1_finetuned,0.5847953216374269,1,True,10.72,17,8,360.1,363.1,50.0,0.861,1.0,top-box walker,50
+A,shortest,go1_go1_finetuned,0.5847953216374269,2,True,10.72,17,8,360.1,363.1,50.0,0.861,1.0,top-box walker,50
+A,shortest,go1_go1_finetuned,0.8771929824561403,0,True,14.82,47,15,360.1,326.1,124.0,0.656,1.0,top-box walker,75
+A,shortest,go1_go1_finetuned,0.8771929824561403,1,True,14.82,47,15,360.1,326.1,124.0,0.656,1.0,top-box walker,75
+A,shortest,go1_go1_finetuned,0.8771929824561403,2,True,14.82,47,15,360.1,326.1,124.0,0.656,1.0,top-box walker,75
+A,least_cost,go1_go1_finetuned,0.5847953216374269,0,True,7.82,1,1,393.2,377.8,5.7,0.986,0.0702,side-pack walker,50
+A,least_cost,go1_go1_finetuned,0.5847953216374269,1,True,7.82,1,1,393.2,377.8,5.7,0.986,0.0702,side-pack walker,50
+A,least_cost,go1_go1_finetuned,0.5847953216374269,2,True,7.82,1,1,393.2,377.8,5.7,0.986,0.0702,side-pack walker,50
+A,least_cost,go1_go1_finetuned,0.8771929824561403,0,True,19.5,54,23,393.2,326.2,166.4,0.577,0.0702,side-pack walker,75
+A,least_cost,go1_go1_finetuned,0.8771929824561403,1,True,19.5,54,23,393.2,326.2,166.4,0.577,0.0702,side-pack walker,75
+A,least_cost,go1_go1_finetuned,0.8771929824561403,2,True,19.5,54,23,393.2,326.2,166.4,0.577,0.0702,side-pack walker,75
+A,shortest,go1_go1_finetuned,0.5847953216374269,0,True,9.53,25,4,360.1,346.1,58.0,0.839,1.0,side-pack walker,50
+A,shortest,go1_go1_finetuned,0.5847953216374269,1,True,9.53,25,4,360.1,346.1,58.0,0.839,1.0,side-pack walker,50
+A,shortest,go1_go1_finetuned,0.5847953216374269,2,True,9.53,25,4,360.1,346.1,58.0,0.839,1.0,side-pack walker,50
+A,shortest,go1_go1_finetuned,0.8771929824561403,0,True,17.95,64,25,360.1,306.7,178.0,0.506,1.0,side-pack walker,75
+A,shortest,go1_go1_finetuned,0.8771929824561403,1,True,17.95,64,25,360.1,306.7,178.0,0.506,1.0,side-pack walker,75
+A,shortest,go1_go1_finetuned,0.8771929824561403,2,True,17.95,64,25,360.1,306.7,178.0,0.506,1.0,side-pack walker,75

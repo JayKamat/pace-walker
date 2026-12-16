@@ -1,0 +1,14 @@
+# PROTOTYPE prices for the cost-per-job model (ESTIMATE / ASSUMPTION; configs/prices.yaml stays
+# empty until Henry fills it with sources in docs/sources.md).
+energy_usd_per_kwh: 0.1453   # ESTIMATE: EIA US commercial average revenue per kWh, July 2026
+                             # (eia.gov Electric Power Monthly; via utilitydive.com)
+drive_efficiency: 0.5        # ASSUMPTION: battery kWh = joint mechanical energy / 0.5
+robot_price_usd: 85900       # ESTIMATE: Unitree B2 reseller list price (store.trossenrobotics.com/products/b2);
+                             # our heavy-lift robot is hypothetical, B2-class
+robot_life_hours: 10000      # ASSUMPTION: 5 years x 2,000 working hours
+robot_upkeep_frac: 0.5       # ASSUMPTION: maintenance + insurance add 50 % to the amortised price
+operator_usd_per_hour: 35.53 # ESTIMATE: median hourly wage, robotics technicians (O*NET 17-3024.01, BLS May 2025)
+fall_usd: 2000               # ASSUMPTION: inspection + repair + cargo check per fall (swept 500-10,000)
+assist_min: 5                # ASSUMPTION: operator minutes to stand the robot up after a fall or stall
+battery_kwh: 2.25            # ESTIMATE: Unitree B2 battery, 58 V x 45 Ah (unitree.com/b2); our robot is hypothetical
+reserve_frac: 0.2            # ASSUMPTION: keep 20 % of the battery in reserve

@@ -1,0 +1,362 @@
+[
+ {
+  "route": "least_cost",
+  "payload": 0.0,
+  "seed": 0,
+  "balance": false,
+  "reached": true,
+  "falls": 3,
+  "stalls": 9,
+  "sim_min": 26.0
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.0,
+  "seed": 1,
+  "balance": false,
+  "reached": true,
+  "falls": 3,
+  "stalls": 9,
+  "sim_min": 26.0
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.0,
+  "seed": 2,
+  "balance": false,
+  "reached": true,
+  "falls": 2,
+  "stalls": 10,
+  "sim_min": 26.2
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.2,
+  "seed": 0,
+  "balance": false,
+  "reached": true,
+  "falls": 7,
+  "stalls": 5,
+  "sim_min": 29.5
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.2,
+  "seed": 1,
+  "balance": false,
+  "reached": true,
+  "falls": 6,
+  "stalls": 6,
+  "sim_min": 29.6
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.2,
+  "seed": 2,
+  "balance": false,
+  "reached": true,
+  "falls": 7,
+  "stalls": 5,
+  "sim_min": 29.5
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.4,
+  "seed": 0,
+  "balance": false,
+  "reached": true,
+  "falls": 8,
+  "stalls": 9,
+  "sim_min": 34.7
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.4,
+  "seed": 1,
+  "balance": false,
+  "reached": true,
+  "falls": 8,
+  "stalls": 9,
+  "sim_min": 34.9
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.4,
+  "seed": 2,
+  "balance": false,
+  "reached": true,
+  "falls": 8,
+  "stalls": 10,
+  "sim_min": 35.1
+ },
+ {
+  "route": "shortest",
+  "payload": 0.0,
+  "seed": 0,
+  "balance": false,
+  "reached": true,
+  "falls": 32,
+  "stalls": 25,
+  "sim_min": 29.9
+ },
+ {
+  "route": "shortest",
+  "payload": 0.0,
+  "seed": 1,
+  "balance": false,
+  "reached": true,
+  "falls": 31,
+  "stalls": 29,
+  "sim_min": 31.5
+ },
+ {
+  "route": "shortest",
+  "payload": 0.0,
+  "seed": 2,
+  "balance": false,
+  "reached": true,
+  "falls": 32,
+  "stalls": 27,
+  "sim_min": 31.4
+ },
+ {
+  "route": "shortest",
+  "payload": 0.2,
+  "seed": 0,
+  "balance": false,
+  "reached": true,
+  "falls": 34,
+  "stalls": 26,
+  "sim_min": 32.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.2,
+  "seed": 1,
+  "balance": false,
+  "reached": true,
+  "falls": 31,
+  "stalls": 30,
+  "sim_min": 33.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.2,
+  "seed": 2,
+  "balance": false,
+  "reached": true,
+  "falls": 33,
+  "stalls": 29,
+  "sim_min": 33.2
+ },
+ {
+  "route": "shortest",
+  "payload": 0.4,
+  "seed": 0,
+  "balance": false,
+  "reached": true,
+  "falls": 33,
+  "stalls": 34,
+  "sim_min": 35.4
+ },
+ {
+  "route": "shortest",
+  "payload": 0.4,
+  "seed": 1,
+  "balance": false,
+  "reached": true,
+  "falls": 29,
+  "stalls": 37,
+  "sim_min": 35.6
+ },
+ {
+  "route": "shortest",
+  "payload": 0.4,
+  "seed": 2,
+  "balance": false,
+  "reached": true,
+  "falls": 33,
+  "stalls": 38,
+  "sim_min": 36.1
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.0,
+  "seed": 0,
+  "balance": true,
+  "reached": true,
+  "falls": 0,
+  "stalls": 16,
+  "sim_min": 27.1
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.0,
+  "seed": 1,
+  "balance": true,
+  "reached": true,
+  "falls": 0,
+  "stalls": 16,
+  "sim_min": 27.2
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.0,
+  "seed": 2,
+  "balance": true,
+  "reached": true,
+  "falls": 0,
+  "stalls": 15,
+  "sim_min": 27.1
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.2,
+  "seed": 0,
+  "balance": true,
+  "reached": true,
+  "falls": 0,
+  "stalls": 18,
+  "sim_min": 30.9
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.2,
+  "seed": 1,
+  "balance": true,
+  "reached": true,
+  "falls": 0,
+  "stalls": 15,
+  "sim_min": 30.7
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.2,
+  "seed": 2,
+  "balance": true,
+  "reached": true,
+  "falls": 0,
+  "stalls": 14,
+  "sim_min": 30.7
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.4,
+  "seed": 0,
+  "balance": true,
+  "reached": true,
+  "falls": 1,
+  "stalls": 21,
+  "sim_min": 35.9
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.4,
+  "seed": 1,
+  "balance": true,
+  "reached": true,
+  "falls": 1,
+  "stalls": 20,
+  "sim_min": 35.9
+ },
+ {
+  "route": "least_cost",
+  "payload": 0.4,
+  "seed": 2,
+  "balance": true,
+  "reached": true,
+  "falls": 1,
+  "stalls": 22,
+  "sim_min": 36.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.0,
+  "seed": 0,
+  "balance": true,
+  "reached": true,
+  "falls": 8,
+  "stalls": 49,
+  "sim_min": 34.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.0,
+  "seed": 1,
+  "balance": true,
+  "reached": true,
+  "falls": 8,
+  "stalls": 48,
+  "sim_min": 34.0
+ },
+ {
+  "route": "shortest",
+  "payload": 0.0,
+  "seed": 2,
+  "balance": true,
+  "reached": true,
+  "falls": 11,
+  "stalls": 44,
+  "sim_min": 33.5
+ },
+ {
+  "route": "shortest",
+  "payload": 0.2,
+  "seed": 0,
+  "balance": true,
+  "reached": true,
+  "falls": 16,
+  "stalls": 50,
+  "sim_min": 36.5
+ },
+ {
+  "route": "shortest",
+  "payload": 0.2,
+  "seed": 1,
+  "balance": true,
+  "reached": true,
+  "falls": 14,
+  "stalls": 51,
+  "sim_min": 36.4
+ },
+ {
+  "route": "shortest",
+  "payload": 0.2,
+  "seed": 2,
+  "balance": true,
+  "reached": true,
+  "falls": 14,
+  "stalls": 50,
+  "sim_min": 36.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.4,
+  "seed": 0,
+  "balance": true,
+  "reached": true,
+  "falls": 20,
+  "stalls": 47,
+  "sim_min": 37.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.4,
+  "seed": 1,
+  "balance": true,
+  "reached": true,
+  "falls": 20,
+  "stalls": 46,
+  "sim_min": 37.3
+ },
+ {
+  "route": "shortest",
+  "payload": 0.4,
+  "seed": 2,
+  "balance": true,
+  "reached": true,
+  "falls": 17,
+  "stalls": 48,
+  "sim_min": 37.5
+ }
+]
