@@ -69,6 +69,12 @@ uv run pace demo --check      # every demo's walkers and routes are present
 The trained walkers ship with the repo ([runs/README.md](runs/README.md)), so nothing needs
 retraining. External robot models (MuJoCo Menagerie, MuJoCo Playground) and the Quincy lidar
 window are downloaded automatically, at pinned versions, the first time they are needed.
+The `lineup` demo also shows three more Menagerie robots (ANYmal C, Spot, Go2); fetch them once
+after the first demo or test run has downloaded Menagerie:
+
+```bash
+git -C data/external/mujoco_menagerie sparse-checkout add anybotics_anymal_c boston_dynamics_spot unitree_go2
+```
 
 ### Watch it
 
@@ -80,7 +86,7 @@ uv run pace film carrier                 # render an mp4 to data/interim/films/
 uv run pace play                         # drive the course robot yourself (keys print at start)
 ```
 
-`pace demo` with no name lists every demo. On macOS the live viewer re-launches itself under
+`pace demo` with no name opens a menu of every demo. On macOS the live viewer re-launches itself under
 `mjpython`; on Linux use `--headless` or `pace film` (set `MUJOCO_GL=egl` without a display).
 Double-click launchers for macOS are in [demos/](demos/).
 
