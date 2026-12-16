@@ -1,0 +1,16 @@
+# Walks on made-up terrain tiles: slope x roughness x 8 headings x 3 loads x 5 seeds
+# with the physically scaled Leaper (simulation only) -> data/processed/walks/site=synth/
+# Run: uv run pace run configs/experiments/terrain_walks.yaml [key=value ...]
+experiment: terrain_walks
+params:
+  slopes: [0.0, 2.0, 4.0, 6.0]        # degrees; heading 0 is straight uphill
+  roughness: [0.0, 0.005, 0.01]       # RMS bump height in meters
+  step_heights: [0.0]
+  headings: [0, 45, 90, 135, 180, 225, 270, 315]
+  loads: [0.0, 0.2, 0.4]
+  presets: [medium]
+  seeds: 5
+  steps: 400                          # 20 s, or until the robot crosses the 9 m patch
+  workers: 1
+  robot: leaper_phys
+  walker: cpg

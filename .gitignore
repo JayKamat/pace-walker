@@ -14,6 +14,7 @@ build/
 data/raw/
 data/interim/
 data/processed/
+data/external/
 runs/
 results/
 checkpoints/
@@ -32,3 +33,7 @@ checkpoints/
 .idea/
 .ipynb_checkpoints/
 .env
+
+# Personal AI assistant settings (shared rules are in AGENTS.md and .claude/settings.json)
+CLAUDE.local.md
+.claude/settings.local.json

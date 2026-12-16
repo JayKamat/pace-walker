@@ -1,0 +1,282 @@
+[
+  {
+    "stress": "none",
+    "kind": "none",
+    "level": 0,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 9.0,
+    "margin_mean_cm": 13.8
+  },
+  {
+    "stress": "push 1 m/s",
+    "kind": "push",
+    "level": 1.0,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 5.7,
+    "margin_mean_cm": 12.7
+  },
+  {
+    "stress": "push 2 m/s",
+    "kind": "push",
+    "level": 2.0,
+    "walks": 30,
+    "falls": 7,
+    "fall_rate": 0.23333333333333334,
+    "margin_p05_cm": -4.3,
+    "margin_mean_cm": 11.1
+  },
+  {
+    "stress": "push 3 m/s",
+    "kind": "push",
+    "level": 3.0,
+    "walks": 30,
+    "falls": 27,
+    "fall_rate": 0.9,
+    "margin_p05_cm": -20.8,
+    "margin_mean_cm": 8.8
+  },
+  {
+    "stress": "push 4 m/s",
+    "kind": "push",
+    "level": 4.0,
+    "walks": 30,
+    "falls": 29,
+    "fall_rate": 0.9666666666666667,
+    "margin_p05_cm": -34.2,
+    "margin_mean_cm": 6.3
+  },
+  {
+    "stress": "push 5 m/s",
+    "kind": "push",
+    "level": 5.0,
+    "walks": 30,
+    "falls": 28,
+    "fall_rate": 0.9333333333333333,
+    "margin_p05_cm": -47.3,
+    "margin_mean_cm": 4.5
+  },
+  {
+    "stress": "noise x4",
+    "kind": "noise",
+    "level": 4.0,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 7.2,
+    "margin_mean_cm": 12.6
+  },
+  {
+    "stress": "noise x8",
+    "kind": "noise",
+    "level": 8.0,
+    "walks": 30,
+    "falls": 6,
+    "fall_rate": 0.2,
+    "margin_p05_cm": -1.5,
+    "margin_mean_cm": 11.9
+  },
+  {
+    "stress": "noise x16",
+    "kind": "noise",
+    "level": 16.0,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -26.1,
+    "margin_mean_cm": 0.2
+  },
+  {
+    "stress": "lag 20 ms",
+    "kind": "lag",
+    "level": 20,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 4.1,
+    "margin_mean_cm": 10.8
+  },
+  {
+    "stress": "lag 40 ms",
+    "kind": "lag",
+    "level": 40,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 2.1,
+    "margin_mean_cm": 8.9
+  },
+  {
+    "stress": "lag 60 ms",
+    "kind": "lag",
+    "level": 60,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": -4.2,
+    "margin_mean_cm": 5.7
+  },
+  {
+    "stress": "lag 80 ms",
+    "kind": "lag",
+    "level": 80,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -23.4,
+    "margin_mean_cm": 0.6
+  },
+  {
+    "stress": "lag 100 ms",
+    "kind": "lag",
+    "level": 100,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -26.2,
+    "margin_mean_cm": -0.6
+  },
+  {
+    "stress": "motors 80 %",
+    "kind": "motors",
+    "level": 0.8,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 7.8,
+    "margin_mean_cm": 13.2
+  },
+  {
+    "stress": "motors 70 %",
+    "kind": "motors",
+    "level": 0.7,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 5.4,
+    "margin_mean_cm": 11.8
+  },
+  {
+    "stress": "motors 60 %",
+    "kind": "motors",
+    "level": 0.6,
+    "walks": 30,
+    "falls": 24,
+    "fall_rate": 0.8,
+    "margin_p05_cm": -1.2,
+    "margin_mean_cm": 7.7
+  },
+  {
+    "stress": "motors 50 %",
+    "kind": "motors",
+    "level": 0.5,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -40.8,
+    "margin_mean_cm": -3.4
+  },
+  {
+    "stress": "friction 0.3",
+    "kind": "friction",
+    "level": 0.3,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 10.6,
+    "margin_mean_cm": 15.0
+  },
+  {
+    "stress": "friction 0.15",
+    "kind": "friction",
+    "level": 0.15,
+    "walks": 30,
+    "falls": 5,
+    "fall_rate": 0.16666666666666666,
+    "margin_p05_cm": 7.6,
+    "margin_mean_cm": 14.4
+  },
+  {
+    "stress": "friction 0.08",
+    "kind": "friction",
+    "level": 0.08,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -20.0,
+    "margin_mean_cm": 0.8
+  },
+  {
+    "stress": "load 19 cm fwd",
+    "kind": "load_fwd",
+    "level": 19,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": -2.8,
+    "margin_mean_cm": 1.7
+  },
+  {
+    "stress": "load 38 cm fwd",
+    "kind": "load_fwd",
+    "level": 38,
+    "walks": 30,
+    "falls": 14,
+    "fall_rate": 0.4666666666666667,
+    "margin_p05_cm": -18.3,
+    "margin_mean_cm": -11.6
+  },
+  {
+    "stress": "load 57 cm fwd",
+    "kind": "load_fwd",
+    "level": 57,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -36.9,
+    "margin_mean_cm": -17.8
+  },
+  {
+    "stress": "load 9 cm side",
+    "kind": "load_side",
+    "level": 9,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": 0.1,
+    "margin_mean_cm": 4.0
+  },
+  {
+    "stress": "load 19 cm side",
+    "kind": "load_side",
+    "level": 19,
+    "walks": 30,
+    "falls": 0,
+    "fall_rate": 0.0,
+    "margin_p05_cm": -17.0,
+    "margin_mean_cm": -12.9
+  },
+  {
+    "stress": "load 28 cm side",
+    "kind": "load_side",
+    "level": 28,
+    "walks": 30,
+    "falls": 19,
+    "fall_rate": 0.6333333333333333,
+    "margin_p05_cm": -35.3,
+    "margin_mean_cm": -22.5
+  },
+  {
+    "stress": "all at once",
+    "kind": "combined",
+    "level": 1,
+    "walks": 30,
+    "falls": 30,
+    "fall_rate": 1.0,
+    "margin_p05_cm": -32.9,
+    "margin_mean_cm": -4.2
+  }
+]

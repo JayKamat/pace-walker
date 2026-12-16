@@ -1,0 +1,80 @@
+{
+ "route": "least_cost",
+ "planned_m": 393.2,
+ "falls": 3,
+ "stalls": 9,
+ "reached": true,
+ "sim_min": 26.02,
+ "clips": [
+  {
+   "clip": 1,
+   "key_point": "start",
+   "route_m": 0.0,
+   "slope_deg": 2.0,
+   "video_start_s": 0.0,
+   "sim_time_min": 0.0,
+   "falls_in_clip": 0,
+   "stalls_in_clip": 0
+  },
+  {
+   "clip": 2,
+   "key_point": "steepest spot 1",
+   "route_m": 17.0,
+   "slope_deg": 7.6,
+   "video_start_s": 14.0,
+   "sim_time_min": 1.73,
+   "falls_in_clip": 2,
+   "stalls_in_clip": 0
+  },
+  {
+   "clip": 3,
+   "key_point": "quarter",
+   "route_m": 98.3,
+   "slope_deg": 2.4,
+   "video_start_s": 28.0,
+   "sim_time_min": 8.74,
+   "falls_in_clip": 0,
+   "stalls_in_clip": 0
+  },
+  {
+   "clip": 4,
+   "key_point": "halfway",
+   "route_m": 196.6,
+   "slope_deg": 4.3,
+   "video_start_s": 42.0,
+   "sim_time_min": 14.89,
+   "falls_in_clip": 0,
+   "stalls_in_clip": 0
+  },
+  {
+   "clip": 5,
+   "key_point": "three quarters",
+   "route_m": 294.9,
+   "slope_deg": 5.2,
+   "video_start_s": 56.0,
+   "sim_time_min": 20.51,
+   "falls_in_clip": 0,
+   "stalls_in_clip": 0
+  },
+  {
+   "clip": 6,
+   "key_point": "steepest spot 2",
+   "route_m": 376.0,
+   "slope_deg": 8.4,
+   "video_start_s": 70.0,
+   "sim_time_min": 24.86,
+   "falls_in_clip": 0,
+   "stalls_in_clip": 0
+  },
+  {
+   "clip": 7,
+   "key_point": "goal",
+   "route_m": 393.2,
+   "slope_deg": 14.3,
+   "video_start_s": 84.0,
+   "sim_time_min": 25.82,
+   "falls_in_clip": 1,
+   "stalls_in_clip": 0
+  }
+ ]
+}

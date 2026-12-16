@@ -17,6 +17,8 @@ dependencies = [
     "duckdb>=1.1",
     "pyyaml>=6.0",
     "typer>=0.12",
+    "onnx>=1.23.2",
+    "rsl-rl-lib>=5.5.2",
 ]
 
 [project.optional-dependencies]
@@ -29,6 +31,11 @@ sim = [
     "tqdm>=4.66",
     "cma>=4.0",
     "imageio>=2.35",
+    "tensorboard>=2.21.0",
+    "wandb>=0.31.0",
+    "joblib>=1.6.0",
+    "huggingface-hub>=2.4.0",
+    "imageio-ffmpeg>=0.7.0",
 ]
 # Terrain: USGS 3DEP lidar GeoTIFFs.
 terrain = [
@@ -57,6 +64,13 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pace"]
 
+# Ship the repo's configs inside the wheel (found by pace.config.configs_dir when installed).
+[tool.hatch.build.targets.wheel.force-include]
+"configs" = "pace/_configs"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["data", "runs", "notebooks", "prototypes", "third_party", "reports/figures/*.png"]
+
 # CPU-only torch on Linux (CI) so installs stay small; Mac and Windows use normal PyPI wheels.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
@@ -82,6 +96,9 @@ extend-exclude = ["third_party", "prototypes", "notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Argument", "typer.Option"]
 
 [tool.coverage.run]
 source = ["pace"]

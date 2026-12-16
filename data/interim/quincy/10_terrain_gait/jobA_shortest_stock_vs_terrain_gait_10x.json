@@ -1,0 +1,25 @@
+{
+ "route": "shortest",
+ "length_m": 360.1,
+ "speedup": 10,
+ "stock": {
+  "arrived": true,
+  "time_min": 29.88,
+  "route_m": 360.1,
+  "walked_m": 705.6,
+  "assisted_m": 114.0,
+  "falls": 32,
+  "stalls": 25,
+  "avg_speed_mps": 0.201
+ },
+ "terrain_gait": {
+  "arrived": true,
+  "time_min": 14.89,
+  "route_m": 360.1,
+  "walked_m": 521.4,
+  "assisted_m": 54.0,
+  "falls": 13,
+  "stalls": 15,
+  "avg_speed_mps": 0.403
+ }
+}

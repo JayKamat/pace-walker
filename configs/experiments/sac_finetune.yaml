@@ -1,0 +1,17 @@
+# Load fine-tune of the base SAC walker: stages 10 -> 20 -> 40 % load, 1 episode in 5
+# unloaded; a stage ends when the loaded reward reaches 90 % of the base walker's unloaded
+# reward, or after stage_steps. Continues every seed of the base run. Simulation only.
+# Writes runs/<timestamp>_sac_finetune/: curve.csv, summary.md,
+# seed_<n>/load_<pct>/checkpoint.pt (load_40 is the final walker).
+# Run: uv run pace run configs/experiments/sac_finetune.yaml workers=3 [base=runs/<sac_train run>]
+experiment: sac_finetune
+params:
+  base: ""               # empty = the newest runs/*_sac_train
+  stages: [0.1, 0.2, 0.4]
+  stage_steps: 200000
+  stop_frac: 0.9
+  unloaded_every: 5
+  eval_every: 10000
+  eval_episodes: 5
+  start_steps: 5000
+  workers: 1

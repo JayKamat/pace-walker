@@ -1,0 +1,23 @@
+{
+ "route": "shortest",
+ "length_m": 360.1,
+ "speedup": 10,
+ "off": {
+  "arrived": true,
+  "time_min": 29.88,
+  "route_m": 360.1,
+  "walked_m": 705.6,
+  "falls": 32,
+  "stalls": 25,
+  "avg_speed_mps": 0.201
+ },
+ "on": {
+  "arrived": true,
+  "time_min": 34.25,
+  "route_m": 360.1,
+  "walked_m": 783.6,
+  "falls": 8,
+  "stalls": 49,
+  "avg_speed_mps": 0.175
+ }
+}

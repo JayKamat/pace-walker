@@ -1,0 +1,528 @@
+<title>PACE Math, Plainly</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column of numbered model "stations", each = plain words + formula card + live figure */
+:root {
+  --bg: #f6f8f9; --panel: #ffffff; --ink: #14202b; --muted: #556270; --line: #d8e0e6;
+  --accent: #0f7c8c;      /* teal: the route / the planner */
+  --copper: #b8642e;      /* copper heat in motor windings */
+  --warn: #c0392b;        /* falls */
+  --ok: #2f8a4c;
+  --s1: #0f7c8c; --s2: #b8642e; --s3: #6a5acd; --s4: #c0392b; --s5: #8a96a3;
+  --formula-bg: #eef3f5;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f161c; --panel: #16212a; --ink: #e6edf2; --muted: #9aa8b5; --line: #2a3843;
+  --accent: #3bb7c7; --copper: #e08a52; --warn: #ef6b5b; --ok: #5cc27e;
+  --s1: #3bb7c7; --s2: #e08a52; --s3: #9d8cf0; --s4: #ef6b5b; --s5: #7d8a96;
+  --formula-bg: #1c2a35; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f161c; --panel: #16212a; --ink: #e6edf2; --muted: #9aa8b5; --line: #2a3843;
+  --accent: #3bb7c7; --copper: #e08a52; --warn: #ef6b5b; --ok: #5cc27e;
+  --s1: #3bb7c7; --s2: #e08a52; --s3: #9d8cf0; --s4: #ef6b5b; --s5: #7d8a96;
+  --formula-bg: #1c2a35; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.6; }
+.wrap { max-width: 920px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(30px, 5vw, 44px); letter-spacing: -0.01em }
+h2 { font-size: 26px; display: flex; gap: 12px; align-items: baseline }
+h2 .no { font-family: var(--mono); font-size: 14px; color: var(--accent); font-weight: 600 }
+h3 { font-size: 17px; margin-top: 8px }
+p { margin: 0; max-width: 68ch }
+.lede { color: var(--muted); font-size: 18px; max-width: 64ch }
+.tag { font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted) }
+section { display: grid; gap: 16px; padding-block: 36px; border-top: 1px solid var(--line) }
+header { display: grid; gap: 14px; padding-bottom: 28px }
+.formula { font-family: var(--mono); background: var(--formula-bg); border-radius: 8px; padding: 14px 16px;
+  font-size: 15px; overflow-x: auto; white-space: pre; line-height: 1.7 }
+.formula .c { color: var(--muted) }
+.formula b { color: var(--accent); font-weight: 600 }
+.figure { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; min-width: 0 }
+.figure svg { width: 100%; height: auto; display: block }
+.caption { font-size: 13px; color: var(--muted) }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center }
+.controls label { display: grid; gap: 2px; font-size: 13px; color: var(--muted); min-width: 160px; flex: 1 }
+.controls output { font-family: var(--mono); color: var(--ink); font-size: 14px }
+input[type=range] { width: 100%; accent-color: var(--accent) }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.seg button { font: 500 13px var(--body); padding: 6px 12px; border: 0; background: transparent; color: var(--ink); cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg) }
+.seg button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px }
+.two > * { min-width: 0 }
+.plain { border-left: 3px solid var(--accent); padding-left: 14px; display: grid; gap: 8px }
+.plain p { color: var(--ink) }
+.stat { display: grid; gap: 2px }
+.stat .v { font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums }
+.stat .k { font-size: 13px; color: var(--muted) }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line) }
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em }
+.tablewrap { overflow-x: auto }
+.pill { display: inline-block; font: 600 11px var(--mono); padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor }
+.pill.est { color: var(--copper) } .pill.sim { color: var(--accent) } .pill.asm { color: var(--s3) } .pill.pre { color: var(--warn) }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted) }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+img.fig { border-radius: 8px; border: 1px solid var(--line); background: #fff }
+.toc { display: flex; flex-wrap: wrap; gap: 8px }
+.toc a { font-size: 13px; color: var(--accent); text-decoration: none; border: 1px solid var(--line); padding: 4px 10px; border-radius: 99px }
+.toc a:hover { border-color: var(--accent) }
+svg text { fill: var(--muted); font-family: var(--body); font-size: 12px }
+svg .axis { stroke: var(--line) }
+svg .grid { stroke: var(--line); stroke-dasharray: 2 3 }
+@media (prefers-reduced-motion: no-preference) { .bar { transition: height .25s, y .25s } }
+</style>
+
+<div class="wrap">
+<header>
+  <span class="tag">PACE · CS 5130 · simulation only · hypothetical 85.5 kg heavy-lift robot</span>
+  <h1>The math behind PACE, in plain words</h1>
+  <p class="lede">Every model in the project, one at a time: what it computes, the formula, what each symbol means in everyday terms, and a live figure you can play with. The numbers come from our own simulation runs; labels say how much to trust each one.</p>
+  <div class="legend">
+    <span><span class="pill sim">SIM</span> measured in our simulator</span>
+    <span><span class="pill est">ESTIMATE</span> from a published source</span>
+    <span><span class="pill asm">ASSUMPTION</span> our choice, swept or flagged</span>
+    <span><span class="pill pre">PRELIMINARY</span> works, not yet calibrated</span>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#cost">1 · One price</a><a href="#power">2 · Battery power</a><a href="#speed">3 · Speed</a>
+    <a href="#hills">4 · Hills</a><a href="#effort">5 · Effort model</a><a href="#falls">6 · Fall risk</a>
+    <a href="#planner">7 · Route planner</a><a href="#heat">8 · Motor heat</a><a href="#lidar">9 · Lidar walker</a><a href="#claims">10 · What we can claim</a>
+  </nav>
+</header>
+
+<!-- 1 COST -->
+<section id="cost">
+  <h2><span class="no">01</span>One price for every trip</h2>
+  <p>PACE turns everything that can go wrong or cost money on a walk into dollars, so that very different routes can be compared on one number.</p>
+  <div class="formula">cost($) = <b>time</b> × (robot + operator $/h)
+        + <b>energy</b> × electricity $/kWh
+        + <b>C_fall</b> × ( −ln P(no fall) )</div>
+  <div class="plain">
+    <p><strong>Time.</strong> Every hour the robot is out, someone pays for it: its price spread over its life plus upkeep ($12.89/h, <span class="pill est">ESTIMATE</span> from a $85,900 Unitree B2 over 10,000 h + 50 %), and an operator ($35.53/h, <span class="pill est">ESTIMATE</span> BLS median). Together $48.42 per hour.</p>
+    <p><strong>Energy.</strong> Battery kWh times the grid price ($0.145/kWh, <span class="pill est">ESTIMATE</span> EIA commercial average).</p>
+    <p><strong>Falls.</strong> P(no fall) is the chance the trip ends without a fall. Its negative log is, for a route made of many short pieces, exactly the <em>expected number of falls</em> (section 6 shows why). Each fall costs C_fall = $2,000 for inspection, repair and checking the cargo (<span class="pill asm">ASSUMPTION</span>).</p>
+  </div>
+  <div class="figure">
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Preset trips">
+        <button type="button" data-preset="best" aria-pressed="true">Least-$ route</button>
+        <button type="button" data-preset="short" aria-pressed="false">Shortest route</button>
+        <button type="button" data-preset="fast" aria-pressed="false">Fastest route</button>
+      </div>
+    </div>
+    <div class="controls">
+      <label for="c-min">Trip time <output id="c-min-o"></output><input id="c-min" type="range" min="2" max="30" step="0.1"></label>
+      <label for="c-kwh">Battery energy <output id="c-kwh-o"></output><input id="c-kwh" type="range" min="0.05" max="1" step="0.005"></label>
+      <label for="c-falls">Expected falls <output id="c-falls-o"></output><input id="c-falls" type="range" min="0" max="12" step="0.01"></label>
+      <label for="c-cfall">C_fall <output id="c-cfall-o"></output><input id="c-cfall" type="range" min="0" max="10000" step="100"></label>
+    </div>
+    <svg id="cost-svg" viewBox="0 0 640 120" role="img" aria-label="Stacked bar of trip cost"></svg>
+    <div class="stats" id="cost-stats"></div>
+    <p class="caption">Presets are the walked averages on job A with 60 kg, 30 trips each <span class="pill sim">SIM</span>. Operator time to stand the robot up after a fall or stall (5 min each) is counted inside "time". Electricity is a few cents; time and falls decide the price.</p>
+  </div>
+</section>
+
+<!-- 2 POWER -->
+<section id="power">
+  <h2><span class="no">02</span>Where the battery power goes</h2>
+  <p>The simulator tells us, 50 times a second, how hard each of the 12 leg motors pushes (torque τ, in newton-metres) and how fast it turns (ω, radians per second). We turn that into battery watts with a model of a real motor, the MyActuator RMD-X15-450.</p>
+  <div class="formula"><span class="c"># for each joint, every 0.02 s</span>
+mechanical  = τ · ω                      <span class="c"># the work the leg does on the world</span>
+copper heat = 3 · R · (τ / Kt)²          <span class="c"># current through the windings warms them</span>
+battery     = ( max(τω,0)/η_gear + copper ) / η_driver
+total       = Σ joints battery  +  <b>150 W</b> computer and lidar
+<span class="c">Kt = 5.8 N·m per amp, R = 0.08 Ω (ESTIMATE, datasheet copies) · η_gear 0.90 · η_driver 0.95 (ASSUMPTION)</span></div>
+  <div class="two">
+    <div class="plain">
+      <p><strong>Why copper heat matters most for a carrier.</strong> A motor makes torque from current, and current heats the wire as current squared. Holding a heavy load still takes torque, so it costs power even when nothing moves. Double the torque and the heat goes up four times.</p>
+      <p><strong>Braking.</strong> When a leg is pushed backwards (going downhill, landing), τ·ω is negative. Without regeneration that energy is burnt in a resistor; the battery still pays the copper heat. With regeneration we would get 6–8 % back.</p>
+      <p><strong>What changed from our first estimate.</strong> We used to price energy as |τ·ω| ÷ 0.5. That counted braking as a cost and missed the heat of holding the load, so it said an empty robot uses the most power (2.3 kW) and a 60 kg one less (1.9 kW). The new model reverses that, as it should.</p>
+    </div>
+    <div class="figure">
+      <span class="tag">Copper heat in one joint</span>
+      <div class="controls"><label for="tq">Joint torque <output id="tq-o"></output><input id="tq" type="range" min="0" max="450" step="5" value="145"></label></div>
+      <svg id="cu-svg" viewBox="0 0 320 180" role="img" aria-label="Copper heat vs torque"></svg>
+      <p class="caption">0.00713 W per (N·m)². At the motor's rated 145 N·m: 150 W in one joint. At its 450 N·m peak: 1.4 kW, which is why peak torque is only for bursts (section 8).</p>
+    </div>
+  </div>
+  <div class="figure">
+    <span class="tag">Average battery power at 0.8 m/s on Quincy lidar patches <span class="pill sim">SIM</span> <span class="pill est">ESTIMATE model</span></span>
+    <div class="legend" id="pw-legend"></div>
+    <svg id="pw-svg" viewBox="0 0 640 300" role="img" aria-label="Stacked power by payload"></svg>
+    <p class="caption">From 21,600 walks (150 patches × 4 headings × 3 rock levels × 4 loads × 3 speeds), rock-free runs at 0.8 m/s. Copper heat grows from 337 W empty to 892 W with 90 kg. Mechanical work drops with load: the empty robot bounces more, because the walker was trained to carry loads.</p>
+  </div>
+</section>
+
+<!-- 3 SPEED -->
+<section id="speed">
+  <h2><span class="no">03</span>Why walking faster costs less per kilometre</h2>
+  <div class="formula">energy per metre = power ÷ speed          <span class="c"># joules per metre = watts ÷ (m/s)</span></div>
+  <div class="plain">
+    <p>Some power is paid every second no matter how far you get: the computer and lidar, and the heat of holding the load up. Walking faster spreads those fixed costs over more metres. Power goes up with speed, but not as fast as speed does, so each kilometre gets cheaper.</p>
+    <p>Example at 60 kg: 1.43 kW at 0.43 m/s is 953 Wh per km; 2.17 kW at 0.95 m/s is 648 Wh per km. One third less energy for the same distance.</p>
+  </div>
+  <div class="figure">
+    <div class="legend" id="sp-legend"></div>
+    <svg id="sp-svg" viewBox="0 0 640 300" role="img" aria-label="Energy per km vs achieved speed"></svg>
+    <p class="caption">Each dot is the mean of 600 rock-free walks at one commanded speed (0.5, 0.8, 1.1 m/s), placed at the speed the robot actually reached <span class="pill sim">SIM</span>. The planner uses this: it may pick a speed for each step of the route (section 7).</p>
+  </div>
+</section>
+
+<!-- 4 HILLS -->
+<section id="hills">
+  <h2><span class="no">04</span>Hills: physics sets the floor, the gait sets the bill</h2>
+  <div class="formula">lifting energy per metre = M · g · grade ÷ (η_gear · η_driver)
+<span class="c">M = robot 85.5 kg + load · g = 9.81 m/s² · grade = rise ÷ run</span></div>
+  <div class="plain">
+    <p>Climbing a slope means lifting the whole robot and its load. Physics gives the least energy this can take. The dashed line shows that minimum on top of the level-ground cost. The real walker uses about two and a half times that much extra, because it also slows down, takes shorter steps and pushes harder on every joint.</p>
+    <p>Going down could in theory give energy back. In practice the legs must brake, braking still heats the motors, and steep descents cost more than gentle ones. The cheapest ground is a gentle downhill.</p>
+  </div>
+  <div class="figure">
+    <div class="controls"><div class="seg" role="group" aria-label="Payload" id="gr-load"></div></div>
+    <svg id="gr-svg" viewBox="0 0 640 300" role="img" aria-label="Energy per km vs grade"></svg>
+    <p class="caption">Solid: median battery energy over 3-second stretches of rock-free walks at 0.8 m/s, grouped by the slope under the robot <span class="pill sim">SIM</span>. Dashed: level-ground cost plus the physics-only lifting energy.</p>
+  </div>
+</section>
+
+<!-- 5 EFFORT -->
+<section id="effort">
+  <h2><span class="no">05</span>The effort model: terrain in, watts and speed out</h2>
+  <p>To plan a route we need the cost of ground the robot has never walked. So we fit a formula to the 21,600 walks that predicts power and speed from things any lidar map gives us.</p>
+  <div class="formula">power (W) ≈ β₀ + β₁·v + β₂·M + β₃·M·v + β₄·M²
+          + β₅·<b>M·g·v·uphill</b> + β₆·M·g·v·downhill
+          + β₇·M·roughness + β₈·M·steepness + β₉·M·rocks + β₁₀·v·roughness
+speed (m/s) ≈ same terms, its own β
+energy per metre = power ÷ speed</div>
+  <div class="two">
+    <div class="plain">
+      <p><strong>Each term is a physical idea.</strong> v is the commanded speed, M the total mass. M·g·v·uphill is the lifting power from section 4. Roughness is how bumpy the ground is around a 9 m best-fit plane (in metres), steepness the 90th-percentile slope nearby, rocks the size of made-up hidden rocks the 1 m lidar cannot see.</p>
+      <p><strong>The β numbers</strong> are chosen by least squares: the values that make the formula's predictions as close as possible to what the simulator measured.</p>
+      <p><strong>R² says how much of the variation the formula explains</strong>, on patches it never saw during fitting (5 folds, split by patch). 1 is perfect, 0 is no better than guessing the average.</p>
+    </div>
+    <div class="figure">
+      <span class="tag">How well it predicts unseen patches <span class="pill sim">SIM</span></span>
+      <svg id="r2-svg" viewBox="0 0 320 200" role="img" aria-label="R squared bars"></svg>
+      <div class="legend"><span><i style="background:var(--s1)"></i>our formula</span><span><i style="background:var(--s5)"></i>gradient-boosted trees (reference)</span></div>
+      <p class="caption">A flexible machine-learning model barely beats the 11-term formula, so the simple, explainable formula is enough. Energy per metre is harder (R² 0.66) because it divides two noisy numbers.</p>
+    </div>
+  </div>
+  <div class="tablewrap figure">
+    <span class="tag">Check against walked trips, job A, 60 kg, 0.8 m/s, least-$ route</span>
+    <table>
+      <thead><tr><th></th><th>Predicted by the model</th><th>Walked (30 trips)</th><th>Gap</th></tr></thead>
+      <tbody>
+        <tr><td>Battery energy</td><td>0.27 kWh</td><td>0.24 kWh</td><td>+12 %</td></tr>
+        <tr><td>Time</td><td>9.3 min</td><td>8.6 min</td><td>+8 %</td></tr>
+        <tr><td>Falls per trip</td><td>0.29</td><td>0</td><td>too high <span class="pill pre">PRELIMINARY</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 6 FALLS -->
+<section id="falls">
+  <h2><span class="no">06</span>Fall risk: from one crossing to a whole route</h2>
+  <div class="formula"><span class="c"># 1. a score from the terrain (logistic regression)</span>
+z = −6.85 + 2.16·(load/90) + 0.31·v + 0.30·(10·rough) + 0.34·(steep/10) + 0.61·(10·rock) + …
+p = 1 / (1 + e^(−z))                     <span class="c"># chance of falling while crossing one 17 m patch</span>
+<span class="c"># 2. turn it into a rate per metre</span>
+h = −ln(1 − p) ÷ 17 m                    <span class="c"># falls per metre (a "hazard")</span>
+<span class="c"># 3. add it up along the route</span>
+expected falls = Σ h · d                 <span class="c"># d = length of each step</span>
+P(no fall)     = e^(−expected falls)     <span class="c"># so −ln P(no fall) = expected falls</span></div>
+  <div class="plain">
+    <p><strong>The S-curve.</strong> The logistic function squeezes any score into a probability between 0 and 1. A bigger score means a riskier crossing. Load has the biggest weight: going from empty to 90 kg multiplies the odds of a fall by e^2.16, about 9 times.</p>
+    <p><strong>Why the logs.</strong> Probabilities of surviving each step multiply: 0.99 × 0.99 × 0.98 … Logs turn that product into a sum, and a sum of small per-metre rates is something a route planner can add up step by step. That is also why −ln P(no fall) is the expected number of falls, and why the price formula uses it.</p>
+    <p><strong>Start-up falls removed.</strong> Half the falls in our patch walks happened in the first metre, while the robot stood up from rest on a slope. Those say nothing about the ground ahead, so we left them out of the fit.</p>
+  </div>
+  <div class="figure">
+    <div class="controls">
+      <label for="f-kg">Load <output id="f-kg-o"></output><input id="f-kg" type="range" min="0" max="110" step="5" value="60"></label>
+      <label for="f-steep">Steepness (90th-pct slope) <output id="f-steep-o"></output><input id="f-steep" type="range" min="2" max="30" step="0.5" value="8"></label>
+      <label for="f-rough">Roughness <output id="f-rough-o"></output><input id="f-rough" type="range" min="0.02" max="0.40" step="0.01" value="0.06"></label>
+      <label for="f-len">Route length <output id="f-len-o"></output><input id="f-len" type="range" min="50" max="2000" step="10" value="400"></label>
+    </div>
+    <div class="two">
+      <svg id="lg-svg" viewBox="0 0 320 210" role="img" aria-label="Logistic curve"></svg>
+      <svg id="rt-svg" viewBox="0 0 320 210" role="img" aria-label="Chance of no fall along the route"></svg>
+    </div>
+    <div class="stats" id="f-stats"></div>
+    <p class="caption">Uses the fitted weights at 0.8 m/s, level ground, no rocks <span class="pill pre">PRELIMINARY</span>. It ranks routes correctly, but on easy ground it predicts about 0.3 falls per 400 m where we walked none, and on the cliff-crossing shortest route it predicts 5.4 where we walked 9.9. Random patches are harsher than a planned corridor; calibrating on route walks is the next step.</p>
+  </div>
+</section>
+
+<!-- 7 PLANNER -->
+<section id="planner">
+  <h2><span class="no">07</span>The route planner: cheapest chain of 2 m steps</h2>
+  <div class="formula">step price = (d / speed) × $48.42/h + (power × d / speed) × $0.145/kWh
+           + h_fall × d × $2,000 + h_stall × d × (5 min operator)
+speed per step = whichever of 0.5 / 0.8 / 1.1 m/s makes the step cheapest
+route = Dijkstra( grid of 2 m cells, 8 directions, step prices )</div>
+  <div class="plain">
+    <p>The map is cut into 2 m squares. From each square the robot can step to any of its 8 neighbours. For each step we read the slope along it, the bumpiness and steepness around it, and ask the effort and fall models what it would cost. Uphill and downhill are priced differently.</p>
+    <p>Dijkstra's algorithm then finds the chain of steps from start to goal with the smallest total, the same way a map app finds the quickest drive, except our "distance" is dollars. Swapping the step price gives other routes: length only (shortest), energy only, time only.</p>
+  </div>
+  <div class="figure">
+    <img class="fig" src="img/e4_route_map.png" alt="Job A map: left, energy per km to walk east; right, price per km; with the shortest, least-energy, fastest and least-dollar routes drawn on top">
+    <p class="caption">Job A on the Quincy quarry lidar. Left: battery energy to cross each square. Right: price per metre on a log scale; dark lines are quarry walls. The shortest route (white) goes straight over them; the least-$ route (red) goes around <span class="pill sim">SIM</span>.</p>
+  </div>
+  <div class="tablewrap figure">
+    <span class="tag">Then we walked every route 30 times with the lidar walker, 60 kg <span class="pill sim">SIM</span></span>
+    <table>
+      <thead><tr><th>Route</th><th>Length</th><th>Battery</th><th>Falls / trip</th><th>Clean trips</th><th>$ / trip</th></tr></thead>
+      <tbody>
+        <tr><td>Shortest</td><td>360 m</td><td>0.30 kWh</td><td>9.9</td><td>0 %</td><td>$19,800</td></tr>
+        <tr><td>Fastest (model)</td><td>385 m</td><td>0.24 kWh</td><td>1.3</td><td>0 %</td><td>$2,612</td></tr>
+        <tr><td>Least energy (model)</td><td>393 m</td><td>0.24 kWh</td><td>0</td><td>100 %</td><td>$6.88</td></tr>
+        <tr><td><strong>Least $ (model)</strong></td><td>406 m</td><td>0.24 kWh</td><td>0</td><td>100 %</td><td>$6.99</td></tr>
+      </tbody>
+    </table>
+    <p class="caption">With 90 kg: shortest 14.9 falls per trip, fastest 1.7, least energy and least $ again 100 % clean. The longer, safer routes even use less battery than the short one: falls and climbing cost more than the extra 45 m.</p>
+  </div>
+</section>
+
+<!-- 8 HEAT -->
+<section id="heat">
+  <h2><span class="no">08</span>Motor heat: why 450 N·m is only for bursts</h2>
+  <div class="formula">heat ← heat + (Δt / 30 s) · (τ² − heat)       <span class="c"># running average of torque², every step</span>
+RMS torque = √heat
+if RMS &gt; rated (145 N·m, or 174 with cooled knees) → joint held to rated
+   until RMS falls back to 90 % of rated</div>
+  <div class="plain">
+    <p>Motors can deliver their peak torque for a few seconds, but the winding heat (section 2) builds up. We track a 30-second running average of torque squared, a stand-in for winding temperature. When its square root passes the motor's continuous rating, the joint is limited to that rating until it cools. "Cooled knees" is a what-if where better cooling lets a joint hold 174 N·m instead of 145.</p>
+  </div>
+  <div class="figure">
+    <div class="controls">
+      <label for="h-tq">Torque the walk asks for <output id="h-tq-o"></output><input id="h-tq" type="range" min="60" max="300" step="5" value="200"></label>
+      <div class="seg" role="group" aria-label="Rating" id="h-rate">
+        <button type="button" data-r="145" aria-pressed="true">Stock 145 N·m</button>
+        <button type="button" data-r="174" aria-pressed="false">Cooled 174 N·m</button>
+      </div>
+    </div>
+    <svg id="ht-svg" viewBox="0 0 640 260" role="img" aria-label="Running RMS torque over time"></svg>
+    <div class="legend"><span><i style="background:var(--copper)"></i>RMS torque (heat)</span><span><i style="background:var(--accent)"></i>torque the joint can give</span><span><i style="background:var(--warn)"></i>rated limit</span></div>
+    <p class="caption">A joint asked for a steady torque from cold, in steps of 0.02 s. Above the rating, it heats past the limit after a few seconds and then cycles between derated and recovered. This is what capped the carrier at about 60 kg on stock motors and about 85 kg with cooled knees for the blind walker <span class="pill sim">SIM</span>.</p>
+  </div>
+</section>
+
+<!-- 9 LIDAR -->
+<section id="lidar">
+  <h2><span class="no">09</span>The lidar walker: letting the legs see the ground</h2>
+  <div class="formula">inputs = 48 body readings (tilt, joint angles, speeds, last action, command)
+       + <b>35 ground heights</b> on a 7 × 5 grid, 0.75 m behind to 1.5 m ahead, ±0.57 m wide
+       updated 10 times a second, with 3 cm noise, a 5 cm bias, 5 % missing points
+policy: a neural network trained with PPO (trial and error with rewards)</div>
+  <div class="two">
+    <div class="plain">
+      <p>The blind walker feels the ground only through its feet, after it has stepped. The lidar walker gets a small height map of the ground ahead, like a person glancing down. We made the scan imperfect on purpose (noise, a constant offset, dropped points) so the walker does not rely on a perfect view.</p>
+      <p>It learned on patches of the Quincy lidar with clusters of made-up rocks, the same kind of ground as the evaluation. With 110 kg on job A it finished 97 % of trips with no fall or stall; the blind walker managed 39 %.</p>
+    </div>
+    <div class="figure">
+      <svg id="scan-svg" viewBox="0 0 320 210" role="img" aria-label="Height scan grid around the robot"></svg>
+      <p class="caption">Top view. The 35 scan points (dots) around the robot body (box). Heading is to the right.</p>
+    </div>
+  </div>
+  <div class="figure">
+    <img class="fig" src="img/lidar_vs_blind.png" alt="Left: job A clean-trip rate vs payload, lidar walker stays near 97-99 percent while blind walker drops to 39 percent at 110 kg. Right: fall rates on 60 held-out patches, lidar lower in almost every group">
+    <p class="caption">150 trips per point on job A, and 60 held-out Quincy patches with and without rock fields <span class="pill sim">SIM</span>.</p>
+  </div>
+</section>
+
+<!-- 10 CLAIMS -->
+<section id="claims">
+  <h2><span class="no">10</span>What we can and cannot claim</h2>
+  <div class="two">
+    <div class="plain">
+      <h3>We can say</h3>
+      <p>In simulation, on real lidar terrain, pricing each step by energy, time and fall risk picks routes that the robot then walks without falls, while the shortest and fastest routes fall on every trip.</p>
+      <p>Load mostly costs motor heat, hills cost about 2.5× their physics minimum, and faster walking is cheaper per kilometre.</p>
+      <p>A simple 11-term formula predicts power on unseen ground with R² 0.95.</p>
+    </div>
+    <div class="plain" style="border-color:var(--warn)">
+      <h3>We cannot say yet</h3>
+      <p>Anything about a real robot: the heavy carrier is hypothetical and every number is simulation only.</p>
+      <p>Absolute energy. Our walker draws 3–4× more than Spot (376 W), ANYmal D (466–622 W) or a Unitree B2 carrying 20 kg (≤ 560 W), all battery ÷ runtime from spec sheets. Compare effects, not totals.</p>
+      <p>Absolute fall rates: the fall model ranks routes right but its numbers need calibration. The $2,000 fall cost is an assumption.</p>
+    </div>
+  </div>
+</section>
+</div>
+
+<script>
+(() => {
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const txt = (s, x, y, parent, a = {}) => { const t = el("text", { x, y, ...a }, parent); t.textContent = s; return t; };
+  const fmt = (v, d = 0) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  // generic line chart
+  function lineChart(svg, { series, xr, yr, xl, yl, w = 640, h = 300, xt, yt, ml = 56, mb = 40, extra }) {
+    svg.innerHTML = "";
+    const mt = 14, mr = 16, W = w - ml - mr, H = h - mt - mb;
+    const X = x => ml + (x - xr[0]) / (xr[1] - xr[0]) * W, Y = y => mt + H - (y - yr[0]) / (yr[1] - yr[0]) * H;
+    for (const t of yt) { el("line", { x1: ml, x2: ml + W, y1: Y(t), y2: Y(t), class: "grid" }, svg); txt(fmt(t, t % 1 ? 1 : 0), ml - 6, Y(t) + 4, svg, { "text-anchor": "end" }); }
+    for (const t of xt) { el("line", { x1: X(t), x2: X(t), y1: mt + H, y2: mt + H + 4, class: "axis" }, svg); txt(fmt(t, t % 1 ? 1 : 0), X(t), mt + H + 18, svg, { "text-anchor": "middle" }); }
+    el("line", { x1: ml, x2: ml + W, y1: mt + H, y2: mt + H, class: "axis" }, svg);
+    txt(xl, ml + W / 2, h - 4, svg, { "text-anchor": "middle" });
+    const yt_ = txt(yl, 14, mt + H / 2, svg, { "text-anchor": "middle", transform: `rotate(-90 14 ${mt + H / 2})` });
+    for (const s of series) {
+      const d = s.pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join(" ");
+      el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.width || 2.2, "stroke-dasharray": s.dash || "none" }, svg);
+      if (s.dots) for (const p of s.pts) el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 3.5, fill: s.color }, svg);
+    }
+    if (extra) extra(svg, X, Y);
+    return { X, Y };
+  }
+
+  /* 1 COST */
+  const RATE = 48.42, KWH = 0.1453;
+  const presets = { best: [8.62, 0.243, 0, 2000], short: [10.26 + (9.87 + 5.13) * 5, 0.302, 9.87, 2000], fast: [8.32 + 1.3 * 5, 0.240, 1.3, 2000] };
+  const ids = ["c-min", "c-kwh", "c-falls", "c-cfall"];
+  function setPreset(k) { presets[k].forEach((v, i) => document.getElementById(ids[i]).value = v); document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", b.dataset.preset === k)); drawCost(); }
+  function drawCost() {
+    const [m, k, f, c] = ids.map(i => +document.getElementById(i).value);
+    document.getElementById("c-min-o").textContent = fmt(m, 1) + " min";
+    document.getElementById("c-kwh-o").textContent = fmt(k, 3) + " kWh";
+    document.getElementById("c-falls-o").textContent = fmt(f, 2) + "  (P no fall " + fmt(100 * Math.exp(-f), 1) + " %)";
+    document.getElementById("c-cfall-o").textContent = "$" + fmt(c);
+    const parts = [["time", m / 60 * RATE, css("--s1")], ["electricity", k * KWH, css("--ok")], ["falls", f * c, css("--warn")]];
+    const tot = parts.reduce((a, p) => a + p[1], 0);
+    const svg = document.getElementById("cost-svg"); svg.innerHTML = "";
+    let x = 0; const W = 640;
+    for (const [n, v, col] of parts) { const w = tot ? v / tot * W : 0; el("rect", { x, y: 10, width: Math.max(w, 0), height: 56, fill: col, rx: 3 }, svg); x += w; }
+    txt("share of the trip price", 0, 92, svg);
+    document.getElementById("cost-stats").innerHTML = parts.map(([n, v]) => `<div class="stat"><span class="v">$${fmt(v, v < 1 ? 2 : 2)}</span><span class="k">${n}</span></div>`).join("") + `<div class="stat"><span class="v">$${fmt(tot, 2)}</span><span class="k">total per trip</span></div>`;
+  }
+  document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => setPreset(b.dataset.preset)));
+  ids.forEach(i => document.getElementById(i).addEventListener("input", () => { document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false")); drawCost(); }));
+
+  /* 2 POWER */
+  const PW = { 0: [1032, 115, 337, 78, 150], 30: [879, 98, 477, 77, 150], 60: [788, 88, 669, 81, 150], 90: [791, 88, 892, 93, 150] };
+  const REGEN = { 0: 107, 30: 129, 60: 144, 90: 170 };
+  const PN = ["mechanical work", "gearbox loss", "motor copper heat", "driver loss", "computer + lidar"];
+  function drawPower() {
+    const cols = [css("--s1"), css("--s3"), css("--copper"), css("--s4"), css("--s5")];
+    document.getElementById("pw-legend").innerHTML = PN.map((n, i) => `<span><i style="background:${cols[i]}"></i>${n}</span>`).join("");
+    const svg = document.getElementById("pw-svg"); svg.innerHTML = "";
+    const ml = 56, mt = 24, H = 230, W = 560, max = 2400, Y = v => mt + H - v / max * H;
+    for (const t of [0, 500, 1000, 1500, 2000]) { el("line", { x1: ml, x2: ml + W, y1: Y(t), y2: Y(t), class: "grid" }, svg); txt(fmt(t), ml - 6, Y(t) + 4, svg, { "text-anchor": "end" }); }
+    txt("battery power (W)", 14, mt + H / 2, svg, { "text-anchor": "middle", transform: `rotate(-90 14 ${mt + H / 2})` });
+    Object.entries(PW).forEach(([kg, arr], j) => {
+      const bw = 90, x = ml + 40 + j * 135; let acc = 0;
+      arr.forEach((v, i) => { el("rect", { x, y: Y(acc + v), width: bw, height: v / max * H, fill: cols[i] }, svg); acc += v; });
+      txt(fmt(acc) + " W", x + bw / 2, Y(acc) - 6, svg, { "text-anchor": "middle", style: `fill:${css("--ink")};font-weight:600` });
+      txt(kg + " kg load", x + bw / 2, mt + H + 18, svg, { "text-anchor": "middle" });
+      txt("regen would save " + REGEN[kg] + " W", x + bw / 2, mt + H + 34, svg, { "text-anchor": "middle", style: "font-size:11px" });
+    });
+  }
+  function drawCu() {
+    const t = +document.getElementById("tq").value; const k = 3 * 0.08 / 5.8 ** 2;
+    document.getElementById("tq-o").textContent = t + " N·m → " + fmt(k * t * t) + " W";
+    const pts = []; for (let x = 0; x <= 450; x += 10) pts.push([x, k * x * x]);
+    lineChart(document.getElementById("cu-svg"), { w: 320, h: 180, ml: 48, series: [{ pts, color: css("--copper") }], xr: [0, 450], yr: [0, 1500], xt: [0, 145, 300, 450], yt: [0, 500, 1000, 1500], xl: "torque (N·m)", yl: "W",
+      extra: (s, X, Y) => { el("circle", { cx: X(t), cy: Y(k * t * t), r: 5, fill: css("--copper") }, s); } });
+  }
+  document.getElementById("tq").addEventListener("input", drawCu);
+
+  /* 3 SPEED */
+  const SP = { 0: [[0.308, 1150], [0.602, 807], [0.89, 715]], 30: [[0.407, 897], [0.692, 686], [0.951, 635]], 60: [[0.425, 953], [0.703, 718], [0.949, 648]], 90: [[0.408, 1178], [0.703, 816], [0.919, 736]] };
+  const loadCols = () => ({ 0: css("--s5"), 30: css("--s1"), 60: css("--s3"), 90: css("--copper") });
+  function drawSpeed() {
+    const lc = loadCols();
+    document.getElementById("sp-legend").innerHTML = Object.keys(SP).map(k => `<span><i style="background:${lc[k]}"></i>${k} kg</span>`).join("");
+    lineChart(document.getElementById("sp-svg"), { series: Object.entries(SP).map(([k, p]) => ({ pts: p, color: lc[k], dots: true })), xr: [0.25, 1.0], yr: [550, 1250], xt: [0.3, 0.5, 0.7, 0.9], yt: [600, 800, 1000, 1200], xl: "speed the robot reached (m/s)", yl: "Wh per km" });
+  }
+
+  /* 4 HILLS */
+  const GR = { 0: [[-27.5, 811], [-22.5, 768], [-17.5, 745], [-12.5, 731], [-7.5, 704], [-2.5, 669], [2.5, 648], [7.5, 644], [12.5, 682], [17.5, 753], [22.5, 840]], 30: [[-27.5, 700], [-22.5, 694], [-17.5, 679], [-12.5, 655], [-7.5, 628], [-2.5, 605], [2.5, 602], [7.5, 623], [12.5, 674], [17.5, 726], [22.5, 823]], 60: [[-27.5, 660], [-22.5, 652], [-17.5, 630], [-12.5, 627], [-7.5, 622], [-2.5, 627], [2.5, 640], [7.5, 679], [12.5, 733], [17.5, 814], [22.5, 892]], 90: [[-27.5, 696], [-22.5, 683], [-17.5, 678], [-12.5, 685], [-7.5, 691], [-2.5, 706], [2.5, 738], [7.5, 797], [12.5, 872], [17.5, 979], [22.5, 1078]] };
+  let grLoad = 60;
+  const grSeg = document.getElementById("gr-load");
+  grSeg.innerHTML = Object.keys(GR).map(k => `<button type="button" data-kg="${k}" aria-pressed="${k == grLoad}">${k} kg</button>`).join("");
+  grSeg.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; grLoad = +b.dataset.kg; grSeg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); drawHills(); });
+  function drawHills() {
+    const pts = GR[grLoad], M = 85.5 + grLoad;
+    const flat = (pts.find(p => p[0] === -2.5)[1] + pts.find(p => p[0] === 2.5)[1]) / 2;
+    const phys = []; for (let g = 0; g <= 22.5; g += 2.5) phys.push([g, flat + M * 9.81 * g / 100 / (0.9 * 0.95) / 3.6]);
+    lineChart(document.getElementById("gr-svg"), { series: [{ pts, color: css("--copper"), dots: true }, { pts: phys, color: css("--accent"), dash: "6 5" }], xr: [-30, 25], yr: [550, 1100], xt: [-30, -20, -10, 0, 10, 20], yt: [600, 700, 800, 900, 1000, 1100], xl: "slope under the robot (%) · negative = downhill", yl: "Wh per km",
+      extra: (s, X, Y) => { const last = phys[phys.length - 1], obs = pts[pts.length - 1]; txt("physics minimum", X(last[0]) - 4, Y(last[1]) + 16, s, { "text-anchor": "end", style: `fill:${css("--accent")}` }); txt("measured", X(obs[0]) - 4, Y(obs[1]) - 8, s, { "text-anchor": "end", style: `fill:${css("--copper")}` }); } });
+  }
+
+  /* 5 R2 */
+  function drawR2() {
+    const svg = document.getElementById("r2-svg"); svg.innerHTML = "";
+    const rows = [["power", 0.947, 0.959], ["speed", 0.906, 0.915], ["energy / m", 0.657, 0.70]];
+    const ml = 82, W = 220, Xs = v => ml + v * W;
+    for (const t of [0, 0.5, 1]) { el("line", { x1: Xs(t), x2: Xs(t), y1: 6, y2: 168, class: "grid" }, svg); txt(t, Xs(t), 186, svg, { "text-anchor": "middle" }); }
+    rows.forEach(([n, a, b], i) => { const y = 14 + i * 52; txt(n, ml - 8, y + 18, svg, { "text-anchor": "end", style: `fill:${css("--ink")}` });
+      el("rect", { x: ml, y, width: a * W, height: 16, fill: css("--s1"), rx: 2 }, svg); txt(a.toFixed(2), Xs(a) + 4, y + 13, svg);
+      el("rect", { x: ml, y: y + 20, width: b * W, height: 10, fill: css("--s5"), rx: 2 }, svg); });
+    txt("R² on held-out patches", ml + W / 2, 200, svg, { "text-anchor": "middle" });
+  }
+
+  /* 6 FALLS */
+  const B = { c: -6.853, kg: 2.161, v: 0.311, rough: 0.303, p90: 0.344, p90sq: -0.021 };
+  const fIds = ["f-kg", "f-steep", "f-rough", "f-len"];
+  function drawFalls() {
+    const [kg, st, ro, L] = fIds.map(i => +document.getElementById(i).value);
+    document.getElementById("f-kg-o").textContent = kg + " kg";
+    document.getElementById("f-steep-o").textContent = st + "°";
+    document.getElementById("f-rough-o").textContent = Math.round(ro * 100) + " cm";
+    document.getElementById("f-len-o").textContent = fmt(L) + " m";
+    const z = B.c + B.kg * kg / 90 + B.v * 0.8 + B.rough * ro * 10 + B.p90 * st / 10 + B.p90sq * (st / 10) ** 2;
+    const p = 1 / (1 + Math.exp(-z)), h = -Math.log(1 - p) / 17.15, ef = h * L, pn = Math.exp(-ef);
+    const lg = []; for (let x = -10; x <= 4; x += 0.2) lg.push([x, 1 / (1 + Math.exp(-x))]);
+    lineChart(document.getElementById("lg-svg"), { w: 320, h: 210, ml: 44, series: [{ pts: lg, color: css("--s3") }], xr: [-10, 4], yr: [0, 1], xt: [-10, -6, -2, 2], yt: [0, 0.5, 1], xl: "terrain score z", yl: "chance per 17 m",
+      extra: (s, X, Y) => { el("line", { x1: X(z), x2: X(z), y1: Y(0), y2: Y(p), stroke: css("--warn"), "stroke-dasharray": "3 3" }, s); el("circle", { cx: X(z), cy: Y(p), r: 5, fill: css("--warn") }, s); txt("z = " + z.toFixed(2), X(z) + 6, Y(p) - 8, s, { style: `fill:${css("--warn")}` }); } });
+    const rt = []; for (let d = 0; d <= L; d += L / 50) rt.push([d, 100 * Math.exp(-h * d)]);
+    lineChart(document.getElementById("rt-svg"), { w: 320, h: 210, ml: 44, series: [{ pts: rt, color: css("--warn") }], xr: [0, L], yr: [0, 100], xt: [0, Math.round(L / 2), L], yt: [0, 50, 100], xl: "metres walked", yl: "% no fall yet" });
+    document.getElementById("f-stats").innerHTML = [["p per 17 m crossing", fmt(100 * p, 2) + " %"], ["hazard h", fmt(h * 1000, 3) + " per km"], ["expected falls on route", fmt(ef, 2)], ["P(no fall)", fmt(100 * pn, 1) + " %"], ["fall cost at $2,000", "$" + fmt(2000 * ef)]]
+      .map(([k, v]) => `<div class="stat"><span class="v">${v}</span><span class="k">${k}</span></div>`).join("");
+  }
+  fIds.forEach(i => document.getElementById(i).addEventListener("input", drawFalls));
+
+  /* 8 HEAT */
+  let rated = 145;
+  const hSeg = document.getElementById("h-rate");
+  hSeg.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rated = +b.dataset.r; hSeg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); drawHeat(); });
+  document.getElementById("h-tq").addEventListener("input", drawHeat);
+  function drawHeat() {
+    const want = +document.getElementById("h-tq").value; document.getElementById("h-tq-o").textContent = want + " N·m";
+    let heat = 0, der = false; const rms = [], giv = [], dt = 0.02, T = 60;
+    for (let t = 0; t <= T; t += dt) {
+      const r = Math.sqrt(heat); if (r > rated) der = true; else if (der && r < 0.9 * rated) der = false;
+      const tau = Math.min(want, der ? rated : 450);
+      heat += dt / 30 * (tau * tau - heat);
+      if (Math.round(t / dt) % 25 === 0) { rms.push([t, Math.sqrt(heat)]); giv.push([t, tau]); }
+    }
+    lineChart(document.getElementById("ht-svg"), { h: 260, series: [{ pts: giv, color: css("--accent"), width: 1.6 }, { pts: rms, color: css("--copper") }, { pts: [[0, rated], [T, rated]], color: css("--warn"), dash: "6 4", width: 1.4 }], xr: [0, T], yr: [0, 320], xt: [0, 15, 30, 45, 60], yt: [0, 100, 200, 300], xl: "seconds", yl: "N·m" });
+  }
+
+  /* 9 SCAN */
+  function drawScan() {
+    const svg = document.getElementById("scan-svg"); svg.innerHTML = "";
+    const s = 1.886, X = x => 110 + x * 80, Y = y => 105 - y * 80;
+    el("rect", { x: X(-0.35), y: Y(0.19), width: 0.7 * 80, height: 0.38 * 80, fill: "none", stroke: css("--ink"), "stroke-width": 1.5, rx: 6 }, svg);
+    el("path", { d: `M ${X(0.25)} ${Y(0)} L ${X(0.5)} ${Y(0)}`, stroke: css("--ink"), "stroke-width": 1.5, "marker-end": "" }, svg);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) { const x = (-0.4 + i * 0.2) * s, y = (-0.3 + j * 0.15) * s; el("circle", { cx: X(x), cy: Y(y), r: 4, fill: css("--accent") }, svg); }
+    txt("1.5 m ahead", X(1.51), 196, svg, { "text-anchor": "end" });
+    txt("0.75 m behind", X(-0.75), 196, svg, { "text-anchor": "start" });
+    txt("heading →", X(0.9), 18, svg, { "text-anchor": "middle" });
+  }
+
+  function drawAll() { drawCost(); drawPower(); drawCu(); drawSpeed(); drawHills(); drawR2(); drawFalls(); drawHeat(); drawScan(); }
+  setPreset("best"); drawAll();
+  // redraw on theme change so chart colors follow the tokens
+  const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener?.("change", drawAll);
+  new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>

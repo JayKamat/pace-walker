@@ -1,0 +1,36 @@
+robot: go1_hl
+load_kg: 90.0
+policy: runs/20261204_034342_go1_finetune/go1_finetuned.pt
+rated_nm: 174.0
+seeds: 30
+seconds: 20.0
+speed_mps: 0.8
+stresses:
+- none
+- push 1 m/s
+- push 2 m/s
+- push 3 m/s
+- push 4 m/s
+- push 5 m/s
+- noise x4
+- noise x8
+- noise x16
+- lag 20 ms
+- lag 40 ms
+- lag 60 ms
+- lag 80 ms
+- lag 100 ms
+- motors 80 %
+- motors 70 %
+- motors 60 %
+- motors 50 %
+- friction 0.3
+- friction 0.15
+- friction 0.08
+- load 19 cm fwd
+- load 38 cm fwd
+- load 57 cm fwd
+- load 9 cm side
+- load 19 cm side
+- load 28 cm side
+- all at once

@@ -1,0 +1,46 @@
+# Balance-aware heavy carrier, second try. The first (go1_hl_cool_balance.yaml, 1,500 iterations)
+# coped better with lag, noise and a sideways load but got worse on clean ground, slippery
+# ground (friction 0.15) and a load slid 38 cm forward (PRELIMINARY, simulation only). Changes:
+# stresses on in about a third of episodes (more clean practice), friction 0.1-0.8, forward load
+# shift up to 0.3 x scale (57 cm), a gentler balance reward (2 instead of 5), half the learning
+# rate and twice the iterations. HYPOTHETICAL robot. Simulation only.
+# Run: uv run pace run configs/experiments/go1_hl_cool_balance_v2.yaml
+experiment: go1_finetune
+params:
+  iterations: 3000
+  num_envs: 256
+  workers: 14
+  steps_per_env: 24
+  loads: [0.7, 1.2]
+  flat_share: 0.3
+  patch_m: 20.0
+  max_p90_deg: 30.0
+  critic_warmup: 50
+  eval_every: 500
+  eval_patches: 12
+  eval_loads: [0.877, 1.0, 1.17]
+  seed: 0
+  lr: 0.00005
+  entropy: 0.002
+  init_std: 0.15
+  robot: go1_hl_cool
+  payload_layout: panniers
+  init: runs/20261116_001412_go1_finetune/go1_lidar_best.pt
+  job: A
+  route_share: 0.2
+  fall_upright: 0.3
+  height_scan: true
+  rocks_per_m2: 0.3
+  rocks_max_m: 0.15
+  rocks_cluster: 6
+  stress:
+    push_mps: [0.5, 2.5]
+    push_every_s: [2.0, 5.0]
+    noise_x: [1.0, 4.0]
+    lag_steps: [0, 3]
+    motor_frac: [0.7, 1.0]
+    friction: [0.1, 0.8]
+    load_shift_fwd: [-0.1, 0.3]
+    load_shift_side: [-0.1, 0.1]
+    p_on: 0.35
+  balance_weight: 2.0

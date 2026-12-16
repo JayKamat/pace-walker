@@ -1,0 +1,12 @@
+base: /Users/jaykamat/Desktop/Project Git/pace-walker/runs/20261113_211117_sac_train
+stages:
+- 0.1
+- 0.2
+- 0.4
+stage_steps: 6000
+stop_frac: 0.9
+unloaded_every: 5
+eval_every: 3000
+eval_episodes: 2
+start_steps: 1000
+workers: 3
