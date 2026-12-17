@@ -109,6 +109,18 @@ after the first demo or test run has downloaded Menagerie:
 git -C data/external/mujoco_menagerie sparse-checkout add anybotics_anymal_c boston_dynamics_spot unitree_go2
 ```
 
+### Pick a robot simulation to watch
+
+`uv run pace demo` (or double-click `demos/PACE demo menu.command` on macOS,
+`demos\PACE demo menu.bat` on Windows) opens a menu of every robot simulation we achieved, from
+the course robot to the 110 kg heavy carrier. Type a number: the run plays live in a MuJoCo
+window (Space pause, Up/Down speed, R replay, N new seed, C camera, B balance markers, L lidar
+scan, Esc back to the menu). Add `--headless` after a demo's name to print its results instead:
+
+![The pace demo menu in a terminal, and a headless run's results](docs/media/demo_menu.png)
+
+All demo names, robots and launchers: [docs/engineering/RUNNING.md](docs/engineering/RUNNING.md#4-every-demo).
+
 ### Watch it
 
 ```bash
