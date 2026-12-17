@@ -1,9 +1,11 @@
 # Live demos
 
-Double-click a `.command` file to play that slide's job A run live in a MuJoCo window. Everything
+Double-click a launcher to play that slide's job A run live in a MuJoCo window: the `.command`
+file on macOS, the `.bat` file of the same name on Windows. On any OS, `uv run pace demo <name>`
+plays the same run (names in [docs/engineering/RUNNING.md](../docs/engineering/RUNNING.md#4-every-demo)). Everything
 shown is simulation only, and the heavy carrier is a hypothetical robot.
 
-| Launcher | Slide | What plays |
+| Launcher (`.command` / `.bat`) | Slide | What plays |
 |---|---|---|
 | `Slide 1 and 4 - Heavy carrier 110 kg` | 1, 4 | Lidar walker carrying 110 kg on the least-cost route |
 | `Slide 5 - Leaper vs Go1` | 5 | Both robots at 40 % load, side by side |

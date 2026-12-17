@@ -5,6 +5,13 @@ Version lives in `pyproject.toml` only; tag releases as `v<version>` (see
 
 ## Unreleased
 
+- `scripts/reproduce.sh` (macOS / Linux) and `scripts/reproduce.ps1` (Windows): one-command
+  end-to-end check of a clone (setup, robot models, tests, every robot's job A run without a
+  window, effort model, route prices; `--full` adds the headline studies). `scripts/setup.ps1`
+  and `demos/PACE demo menu.bat` for Windows.
+- `docs/engineering/RUNNING.md`: commands per OS, per robot, per demo and per study, and an
+  index of every helper study script.
+
 - Final submission: 4-page report and 7-slide talk in `reports/final/`, with
   `make_figures.py` for its results chart; README rewritten as a reproduction guide (results
   with the command behind each, quick start, demos, how it works, layout).

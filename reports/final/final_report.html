@@ -262,13 +262,17 @@ personal data is collected.</p>
 <h2>6. Reproducing the results</h2>
 <p><span class="mono">git clone --recurse-submodules https://github.com/JayKamat/pace-walker</span>, then
 <span class="mono">uv sync --all-extras</span>, <span class="mono">uv run pace doctor</span> and
-<span class="mono">uv run pytest</span>. The trained walkers ship in the repository at the paths the code
+<span class="mono">uv run pytest</span>, or one script for the whole check:
+<span class="mono">./scripts/reproduce.sh</span> (macOS, Linux; <span class="mono">scripts\reproduce.ps1</span>
+on Windows) runs the tests, every robot's job A trip without a window, the effort model and the route
+prices in about 6 min. The trained walkers ship in the repository at the paths the code
 expects, so the studies run without retraining: for example <span class="mono">uv run pace chaos --seeds
 10 --workers 4</span> (obstacles), <span class="mono">uv run pace ground --seeds 20 --workers 4</span>
 (ground), <span class="mono">uv run pace stress --seeds 30 --workers 4</span> (balance), and
 <span class="mono">uv run pace demo &lt;name&gt;</span> or <span class="mono">pace film</span> to watch a
 run. Training is one command per walker, e.g. <span class="mono">uv run pace run
-configs/experiments/go1_hl_cool_lidar.yaml</span>. The README maps every result to its command.</p>
+configs/experiments/go1_hl_cool_lidar.yaml</span>. The README maps every result to its command, and
+docs/engineering/RUNNING.md gives the commands per OS, robot, demo and helper script.</p>
 
 <h2>7. Statement of contributions</h2>
 <p><b>Jagannath Kamat:</b> simulator and robots (payload, scaled and heavy-carrier models, motor heat and
