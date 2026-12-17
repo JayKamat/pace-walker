@@ -8,7 +8,7 @@ in [STATUS.md](../project/STATUS.md).
 
 | OS | Command | What it does |
 |---|---|---|
-| macOS, Linux | `./scripts/reproduce.sh` | setup check, robot models at pinned commits, all tests, every robot's job A run without a window, effort model fit, job A routes priced in dollars (about 5 min) |
+| macOS, Linux | `./scripts/reproduce.sh` | setup check, robot models at pinned commits, all tests, every robot's job A run without a window, effort model fit, job A routes priced in dollars (about 6 min) |
 | macOS, Linux | `./scripts/reproduce.sh --full` | the above, then the headline studies: priced routes walked, obstacles, ground, mixed-ground crossings, balance stress (an hour or more) |
 | Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1` | the quick path above |
 

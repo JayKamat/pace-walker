@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a clone (macOS / Linux), simulation only. Safe to re-run.
 #   ./scripts/reproduce.sh          quick: setup check, tests, every robot's demo run without a
-#                                   window, effort model fit and job A route prices (~5 min)
+#                                   window, effort model fit and job A route prices (~6 min on a laptop)
 #   ./scripts/reproduce.sh --full   also re-runs the headline studies (an hour or more)
 # New outputs go to runs/ (timestamped run folders) and runs/reproduce/; nothing shipped is
 # overwritten. Windows: scripts\reproduce.ps1.

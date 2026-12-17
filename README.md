@@ -59,7 +59,7 @@ Full guide: [docs/engineering/SETUP.md](docs/engineering/SETUP.md). Commands for
 robot, demo and helper script: [docs/engineering/RUNNING.md](docs/engineering/RUNNING.md).
 
 **One command** checks a clone end to end (setup, tests, every robot's job A run without a
-window, the effort model and the route prices, about 5 min):
+window, the effort model and the route prices, about 6 min):
 
 ```bash
 ./scripts/reproduce.sh                                            # macOS / Linux
