@@ -49,6 +49,15 @@ td.n { white-space: nowrap; }
   margin: 0; }
 .refs li { margin-bottom: 1pt; break-inside: avoid; }
 .pb { break-before: page; }
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4pt; margin: 4pt 0 3pt; }
+.kpi { border: 0.7pt solid #cfe3d5; border-top: 2.4pt solid #2f7a47; border-radius: 3pt;
+  background: #f4faf6; padding: 2.5pt 5pt 3pt; line-height: 1.18; }
+.kpi .v { display: block; font-size: 12.5pt; font-weight: 700; color: #2f7a47; letter-spacing: -0.3pt; }
+.kpi .v small { font-size: 7.4pt; font-weight: 500; color: #6a6a66; letter-spacing: 0; }
+.kpi .l { display: block; font-size: 6.9pt; color: #333; }
+.contrib { margin: 0 0 3.6pt; padding-left: 13pt; }
+.contrib li { margin-bottom: 0.8pt; }
+.fref { font-weight: 600; color: #1a5fb4; }
 </style>
 </head>
 <body>
@@ -60,6 +69,13 @@ td.n { white-space: nowrap; }
 <div class="note"><b>Simulation only.</b> Every result comes from MuJoCo simulation. The 85.5 kg heavy
 carrier is a hypothetical robot. Each number is listed with the run and command that produced it in
 <code>docs/project/STATUS.md</code>; status labels follow that file (all results are PRELIMINARY).</div>
+<div class="kpis">
+<div class="kpi"><span class="v">97.3 % <small>vs 39 %</small></span><span class="l">clean job A trips at 110 kg, lidar vs blind walker (150 trips)</span></div>
+<div class="kpi"><span class="v">$6.99 <small>vs $19,800</small></span><span class="l">expected cost per trip at 60 kg, least-$ vs shortest route</span></div>
+<div class="kpi"><span class="v">1.6 % <small>vs 51.8 %</small></span><span class="l">obstacles hit at 110 kg, PACE vs blind (≈690 obstacles)</span></div>
+<div class="kpi"><span class="v">1.10 <small>vs 3.05</small></span><span class="l">falls per mixed-ground crossing, prior-scan route vs straight line</span></div>
+<div class="kpi"><span class="v">R² 0.947</span><span class="l">battery power predicted on held-out terrain patches (speed 0.906)</span></div>
+</div>
 
 <h2>1. Summary</h2>
 <p><b>Problem.</b> A legged robot that carries a load across rough ground fails in an expensive way: it
@@ -79,10 +95,14 @@ loads moved over ground that wheels cannot cross. The cost of such a job is domi
 operator time, not electricity, so the value is in choosing the route and the load. A dollar price per
 job also tells an operator which jobs suit a walker; drones and wheeled carriers are complementary
 options for other jobs.</p>
-<p><b>Data and results.</b> USGS 1 m lidar of Quincy Quarries and 29,000+ simulated walks. With PACE,
-the 110 kg carrier finishes 97 % of job A trips clean (39 % without its lidar), the least-cost route has
-0 falls against 9.9 on the shortest, the energy model predicts power on unseen ground with R² 0.95,
-obstacles are hit 1.6 % of the time (52 % blind), and falls on mixed ground drop from 48 % to 27 %.</p>
+<p><b>Contributions.</b> Built on USGS 1 m lidar of Quincy Quarries and 29,460 simulated walks:</p>
+<ol class="contrib">
+<li><b>Risk priced in dollars:</b> one cost per route that adds fall risk to time and energy, planned with Dijkstra on real terrain (§3.3, <span class="fref">Fig. 2b</span>).</li>
+<li><b>A load-carrying lidar walker:</b> PPO fine-tuning of a pretrained policy onto an 85.5 kg carrier with motor heat limits (§3.2, <span class="fref">Fig. 2a</span>).</li>
+<li><b>Load-aware obstacle avoidance:</b> tracking, 3 s prediction and a safety gap that grows with moving mass (§3.4, <span class="fref">Fig. 2c</span>).</li>
+<li><b>Ground adaptation and ground-aware routes</b> over 13 simulated ground types (§3.4, <span class="fref">Fig. 2d</span>).</li>
+<li><b>An open, reproducible system:</b> one command re-checks a clone end to end (§3.1, §6).</li>
+</ol>
 
 <figure>
 <img class="w86" style="width:80%" src="img/stages.jpg" alt="Six simulated robots and scenes">
@@ -217,9 +237,9 @@ obstacle system is added. (d) Falls per crossing of mixed ground; * a +15 % knee
 what-if. Drawn by <code>reports/final/make_figures.py</code> from STATUS.md. Simulation only.</figcaption>
 </figure>
 
-<p><b>Quantitative reading.</b> The lidar matters most at the limit: at 90 kg both walkers are nearly
+<p><b>Quantitative reading.</b> The lidar matters most at the limit (<span class="fref">Fig. 2a</span>): at 90 kg both walkers are nearly
 clean, at 110 kg only the lidar walker is. Route choice turns a route that is never clean into one that
-always is, for 13 % more distance. For obstacles, seeing alone cuts hits from 52 to 19 %; predicting
+always is, for 13 % more distance (<span class="fref">Fig. 2b</span>). For obstacles (<span class="fref">Fig. 2c</span>), seeing alone cuts hits from 52 to 19 %; predicting
 where moving obstacles will be is the big step (2.5 %); pricing hits by load adds a smaller gain. The
 effort model's predictions on held-out patches reach R² 0.947 for power and 0.906 for speed; a
 gradient-boosted tree model, used as a reference, reaches 0.959 and 0.92, so the 11-term formula was
