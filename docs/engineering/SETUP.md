@@ -39,7 +39,13 @@ Mac / Linux, one command:
 ./scripts/setup.sh
 ```
 
-It runs these (run them by hand on Windows):
+Windows (PowerShell), one command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+```
+
+Both run these:
 
 ```bash
 uv sync --all-extras          # .venv with Python 3.12 and the exact package versions in uv.lock
@@ -51,13 +57,16 @@ uv run pytest                 # all pass; contract tests show as "xfailed" (not 
 ## 4. See it work
 
 ```bash
-uv run pace play                       # drive the robot live (tested on macOS only): arrows steer and change speed,
+uv run pace play                       # drive the robot live: arrows steer and change speed,
                                        # 6 payload, 7 shove, 8 leg loss, 9 reset, Space pause
 uv run pace gait-check --video         # measure the stock trot -> runs/<time>_gait_check/
 uv run pace walk-log --workers 4       # 45 walks -> data/processed/walks/site=flat/
 ```
 
 On a Mac, `pace play` restarts itself under `mjpython` (MuJoCo's viewer needs it); that's normal.
+On Windows, before `pace film` or `pace compare` set `$env:MUJOCO_GL="glfw"` (they default to
+`egl`, which is Linux only). Every OS, robot and demo: [RUNNING.md](RUNNING.md). End-to-end
+check of a clone: `./scripts/reproduce.sh` (Windows: `scripts\reproduce.ps1`).
 
 ## 5. Your AI assistant
 
@@ -97,7 +106,8 @@ uv add <package>                    # new dependency; commit pyproject.toml AND 
 | `pace doctor`: ARC-RL missing | `git submodule update --init` |
 | `uv: command not found` | reopen the terminal, or add `~/.local/bin` to PATH |
 | `pace play` on Mac: "requires mjpython" | run it via `uv run pace play`, not `python` directly |
-| Video error "MUJOCO_GL must be one of glfw, egl, osmesa" | Mac: `export MUJOCO_GL=glfw`; Linux server: `egl` |
+| Video error "MUJOCO_GL must be one of glfw, egl, osmesa" | Mac: `export MUJOCO_GL=glfw`; Windows: `$env:MUJOCO_GL="glfw"`; Linux server: `egl` |
+| PowerShell: "running scripts is disabled" | run the `.ps1` with `powershell -ExecutionPolicy Bypass -File ...` |
 | ARC-RL's own `main.py` crashes with "MUJOCO_GL: egl" on Mac | prefix it with `DISPLAY=:0 WANDB_MODE=disabled` |
 | `git push` asks for a username | sign in with GitHub Desktop or `gh auth login` |
 | Packages out of date after a pull | `uv sync --all-extras` |

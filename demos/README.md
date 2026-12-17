@@ -1,6 +1,8 @@
 # Live demos
 
-Double-click a `.command` file to play that slide's job A run live in a MuJoCo window. Everything
+Double-click a `.command` file (macOS) to play that slide's job A run live in a MuJoCo window. On
+Windows, double-click `PACE demo menu.bat`; on any OS, `uv run pace demo <name>` plays the same
+run (names in [docs/engineering/RUNNING.md](../docs/engineering/RUNNING.md#4-every-demo)). Everything
 shown is simulation only, and the heavy carrier is a hypothetical robot.
 
 | Launcher | Slide | What plays |

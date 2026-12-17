@@ -54,8 +54,19 @@ times with no fall, 0.24 kWh and $6.99 a trip.
 ## Quick start
 
 Needs [uv](https://docs.astral.sh/uv/) and git; uv installs Python 3.12 for this repo only.
-Tested on macOS (Apple Silicon) and Linux x86-64. Full guide:
-[docs/engineering/SETUP.md](docs/engineering/SETUP.md).
+Tested on macOS (Apple Silicon) and Linux x86-64; Windows uses the same commands in PowerShell.
+Full guide: [docs/engineering/SETUP.md](docs/engineering/SETUP.md). Commands for every OS,
+robot, demo and helper script: [docs/engineering/RUNNING.md](docs/engineering/RUNNING.md).
+
+**One command** checks a clone end to end (setup, tests, every robot's job A run without a
+window, the effort model and the route prices, about 5 min):
+
+```bash
+./scripts/reproduce.sh                                            # macOS / Linux
+powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1    # Windows
+```
+
+Or step by step:
 
 ```bash
 git clone --recurse-submodules https://github.com/JayKamat/pace-walker.git
@@ -192,7 +203,8 @@ prototypes/          early experiments kept for reference
 | [docs/project/CONCEPTS.md](docs/project/CONCEPTS.md) | each stage in plain words: what, why, where in the code |
 | [docs/engineering/ARCHITECTURE.md](docs/engineering/ARCHITECTURE.md) | layers, registry, configs, run folders, scaling, deploying |
 | [docs/engineering/GROUND_CHAOS.md](docs/engineering/GROUND_CHAOS.md) | the ground and obstacle models and their math |
-| [docs/engineering/SETUP.md](docs/engineering/SETUP.md) | install on a new machine |
+| [docs/engineering/SETUP.md](docs/engineering/SETUP.md) | install on a new machine (macOS, Linux, Windows) |
+| [docs/engineering/RUNNING.md](docs/engineering/RUNNING.md) | commands for every OS, robot, demo, study and helper script |
 | [docs/README.md](docs/README.md) | index of every doc |
 
 ## Team

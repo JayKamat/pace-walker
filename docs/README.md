@@ -15,6 +15,7 @@ with [../AGENTS.md](../AGENTS.md), the shared rules.
 | `project/` | [STATUS.md](project/STATUS.md) | What works today, measured numbers, open items |
 | `project/` | [DECK_MAP.md](project/DECK_MAP.md) | Master deck sections and data slots → code |
 | `engineering/` | [SETUP.md](engineering/SETUP.md) | Install, `pace doctor`, first run |
+| `engineering/` | [RUNNING.md](engineering/RUNNING.md) | Commands per OS, robot, demo, study; index of helper scripts; one-command reproduce |
 | `engineering/` | [ARCHITECTURE.md](engineering/ARCHITECTURE.md) | Layers, registry, configs, runs, scaling, deploying |
 | `engineering/` | [DATA_DICTIONARY.md](engineering/DATA_DICTIONARY.md) | Every logged field, observation layout, reward terms |
 | `engineering/` | [GROUND_CHAOS.md](engineering/GROUND_CHAOS.md) | Obstacles and mixed ground: sensing, models, planning, results |
