@@ -22,6 +22,7 @@ with [../AGENTS.md](../AGENTS.md), the shared rules.
 | `../data/` | [data/README.md](../data/README.md) | What data ships in git, how to rebuild the rest, study scripts |
 | `../runs/` | [runs/README.md](../runs/README.md) | Shipped walker and ground models, which demo uses which |
 | `../reports/` | [reports/README.md](../reports/README.md) | Progress report, final report and talk, figures |
+| `media/` | [media/README.md](media/README.md) | README animations; the full films, talk and report are in the final-submission release |
 | `process/` | [WORKFLOW.md](process/WORKFLOW.md) | Owners, hand-offs, branches and PRs |
 | `process/` | [COMMITS.md](process/COMMITS.md) | Commit message format |
 

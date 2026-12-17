@@ -1,5 +1,10 @@
 # PACE: Payload-Aware, Cost-Efficient Walking over Real Terrain
 
+<p align="center">
+  <a href="https://github.com/JayKamat/pace-walker/releases/download/final-submission/PACE_film_1_six_stages.mp4"><img src="docs/media/six_stages.gif" width="100%" alt="Six stages, one job: from the 0.22 kg course robot to the 85.5 kg heavy carrier with lidar, obstacles and 13 ground types (simulation)"></a>
+  <br><sub>Six stages, one job (simulation). Click to download the full film.</sub>
+</p>
+
 **How and where should a legged robot walk with a load, so each job costs the least?**
 PACE takes real lidar terrain, a start, a goal and a payload, and returns a route priced in
 dollars, with the walker that carries the load along it. A four-legged robot learns to walk
@@ -21,8 +26,24 @@ CS 5130 Applied Programming and Data Processing for AI, Northeastern University,
 | Deliverable | File |
 |---|---|
 | Final report (4 pages) | [reports/final/final_report.pdf](reports/final/final_report.pdf) |
-| Final talk (7 slides) | [reports/final/PACE_Final_Talk.pdf](reports/final/PACE_Final_Talk.pdf) |
+| Final talk (7 slides) | [reports/final/PACE_Final_Talk.pdf](reports/final/PACE_Final_Talk.pdf); PowerPoint and Keynote copies with speaker notes in the [release](https://github.com/JayKamat/pace-walker/releases/tag/final-submission) |
+| Films (6 × 1 min, HD) | [release: final-submission](https://github.com/JayKamat/pace-walker/releases/tag/final-submission) |
 | Progress report | [reports/progress_report/progress_report.pdf](reports/progress_report/progress_report.pdf) |
+
+## See it walk
+
+Simulation only. Each clip is a few seconds of a film from the talk; click it to download the full HD film (1 min, mp4).
+
+<table>
+<tr>
+<td width="50%"><a href="https://github.com/JayKamat/pace-walker/releases/download/final-submission/PACE_film_4_heavy_carrier_lidar_110kg.mp4"><img src="docs/media/carrier_110kg.gif" alt="Heavy carrier with 110 kg on job A, lidar walker"></a><br><sub><b>110 kg on real lidar terrain.</b> The lidar walker's 35-point height scan (top right) and its 12 joint targets, with the balance radar.</sub></td>
+<td width="50%"><a href="https://github.com/JayKamat/pace-walker/releases/download/final-submission/PACE_film_2_obstacles_110kg.mp4"><img src="docs/media/obstacles.gif" alt="Obstacles sensed, tracked, predicted and avoided at 110 kg"></a><br><sub><b>Obstacles.</b> Rocks, crates and moving people are tracked, predicted 3 s ahead and passed with a gap that grows with the load.</sub></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://github.com/JayKamat/pace-walker/releases/download/final-submission/PACE_film_3_mixed_ground_jobA.mp4"><img src="docs/media/mixed_ground.gif" alt="Job A across 13 ground types on a prior-scan route"></a><br><sub><b>13 ground types.</b> The robot feels slip and sinkage, and the route keeps out of ice, mud and loose rock.</sub></td>
+<td width="50%"><a href="https://github.com/JayKamat/pace-walker/releases/download/final-submission/PACE_film_6_trip_map_122m.mp4"><img src="docs/media/trip_map.gif" alt="A 122 m trip with 16 obstacles on the lidar map"></a><br><sub><b>One trip, 122 m, 16 obstacles:</b> 0 hits and 0 falls, on the lidar slope map.</sub></td>
+</tr>
+</table>
 
 ![Six stages, one job: course robot, Go1, heavy carrier, lidar walker, obstacles, 13 grounds](reports/final/img/stages.jpg)
 
