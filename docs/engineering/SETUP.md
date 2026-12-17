@@ -65,7 +65,8 @@ uv run pace walk-log --workers 4       # 45 walks -> data/processed/walks/site=f
 
 On a Mac, `pace play` restarts itself under `mjpython` (MuJoCo's viewer needs it); that's normal.
 On Windows, before `pace film` or `pace compare` set `$env:MUJOCO_GL="glfw"` (they default to
-`egl`, which is Linux only). Every OS, robot and demo: [RUNNING.md](RUNNING.md). End-to-end
+`egl`, which is Linux only). Windows step by step, every robot and every demo:
+[RUNNING.md](RUNNING.md). End-to-end
 check of a clone: `./scripts/reproduce.sh` (Windows: `scripts\reproduce.ps1`).
 
 ## 5. Your AI assistant

@@ -54,7 +54,8 @@ times with no fall, 0.24 kWh and $6.99 a trip.
 ## Quick start
 
 Needs [uv](https://docs.astral.sh/uv/) and git; uv installs Python 3.12 for this repo only.
-Tested on macOS (Apple Silicon) and Linux x86-64; Windows uses the same commands in PowerShell.
+Tested on macOS (Apple Silicon) and Linux x86-64; Windows uses the same commands in PowerShell
+([Windows step by step](docs/engineering/RUNNING.md#windows-step-by-step)).
 Full guide: [docs/engineering/SETUP.md](docs/engineering/SETUP.md). Commands for every OS,
 robot, demo and helper script: [docs/engineering/RUNNING.md](docs/engineering/RUNNING.md).
 
@@ -99,7 +100,7 @@ uv run pace play                         # drive the course robot yourself (keys
 
 `pace demo` with no name opens a menu of every demo. On macOS the live viewer re-launches itself under
 `mjpython`; on Linux use `--headless` or `pace film` (set `MUJOCO_GL=egl` without a display).
-Double-click launchers for macOS are in [demos/](demos/).
+Double-click launchers are in [demos/](demos/): `.command` for macOS, `.bat` for Windows.
 
 ## Reproduce the results
 

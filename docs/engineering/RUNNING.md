@@ -10,7 +10,8 @@ in [STATUS.md](../project/STATUS.md).
 |---|---|---|
 | macOS, Linux | `./scripts/reproduce.sh` | setup check, robot models at pinned commits, all tests, every robot's job A run without a window, effort model fit, job A routes priced in dollars (about 6 min) |
 | macOS, Linux | `./scripts/reproduce.sh --full` | the above, then the headline studies: priced routes walked, obstacles, ground, mixed-ground crossings, balance stress (an hour or more) |
-| Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1` | the quick path above |
+| Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1` | the same quick check |
+| Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1 -Full` | the same full check |
 
 New outputs go to `runs/` (timestamped run folders) and `runs/reproduce/`; nothing shipped is
 overwritten.
@@ -20,13 +21,46 @@ overwritten.
 | | macOS (Apple Silicon or Intel) | Linux | Windows 10/11 |
 |---|---|---|---|
 | Install | `./scripts/setup.sh` | `./scripts/setup.sh` | `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1` |
-| Live demos | double-click a launcher in [demos/](../../demos/), or `uv run pace demo <name>` | `uv run pace demo <name>` (needs a desktop) | double-click `demos\PACE demo menu.bat`, or `uv run pace demo <name>` |
+| Live demos | double-click a `.command` launcher in [demos/](../../demos/), or `uv run pace demo <name>` | `uv run pace demo <name>` (needs a desktop) | double-click a `.bat` launcher in `demos\`, or `uv run pace demo <name>` |
 | Drive the robot | `uv run pace play` (re-launches under `mjpython` by itself) | `uv run pace play` | `uv run pace play` |
 | No window | `uv run pace demo <name> --headless` | same | same |
 | Films (mp4) | `uv run pace film <name>` | `uv run pace film <name>` (uses `MUJOCO_GL=egl`; a server without a GPU: `MUJOCO_GL=osmesa`) | `$env:MUJOCO_GL="glfw"; uv run pace film <name>` |
 | Tested | yes, every command | CI runs lint, tests and a simulation smoke test on Ubuntu | not run by us: every locked package has a Windows wheel and the code has no macOS-only path outside `pace play`'s `mjpython` step, but expect to report issues |
 
 The same `uv run ...` commands work in PowerShell; write paths with `\` or `/`.
+
+### Windows, step by step
+
+Not yet run on a Windows machine by us; each step below is the Windows form of a step we run on
+macOS and Linux. Use PowerShell (Start menu, type "PowerShell").
+
+1. Install git from [git-scm.com](https://git-scm.com/download/win) (defaults are fine) and uv:
+   `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`. Close and reopen PowerShell.
+2. Get the code:
+   ```powershell
+   git clone --recurse-submodules https://github.com/JayKamat/pace-walker.git
+   cd pace-walker
+   ```
+3. Install and check (Python 3.12, every package, `pace doctor`, the tests):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+   ```
+4. Check everything end to end, about 6 min (add `-Full` for the headline studies):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1
+   ```
+5. Watch the robots: in File Explorer open `pace-walker\demos` and double-click a `.bat` file
+   (`Slide 7 - Blind vs lidar.bat`, `Robot lineup - every robot we tried.bat`, ...), or
+   `PACE demo menu.bat` for the list. In PowerShell the same is `uv run pace demo <name>`.
+6. Drive the course robot yourself: `uv run pace play` (keys print at start).
+7. Render a film: `$env:MUJOCO_GL="glfw"; uv run pace film carrier`
+   (written to `data\interim\films\carrier.mp4`).
+8. Run any study from section 5 the same way, for example
+   `uv run pace chaos --seeds 10 --workers 4`. Long commands written over several lines with
+   `\` in this guide go on one line in PowerShell.
+
+If PowerShell says "running scripts is disabled", keep the `-ExecutionPolicy Bypass` part as
+written above. If `uv` is not found, reopen PowerShell after installing it.
 In Docker (headless only; the image builds from the `Dockerfile` but we have not run it):
 `docker build -t pace . && docker run --rm pace pace doctor`.
 
@@ -59,7 +93,7 @@ Up/Down speed, R replay, N new seed, C camera, B balance markers, L lidar scan, 
 `--headless` prints falls, stalls and minutes per trip instead; `--cinematic` adds sky, shadows
 and balance markers; `uv run pace film <name>` renders an mp4.
 
-| Name | What plays | macOS launcher in `demos/` |
+| Name | What plays | Launcher in `demos/` (`.command` on macOS, `.bat` on Windows) |
 |---|---|---|
 | `carrier` | lidar walker, 110 kg, least-cost route | `Slide 1 and 4 - Heavy carrier 110 kg` (and `Balance view - ...` with `--cinematic`) |
 | `leaper-vs-go1` | course robot vs Go1, 40 % load | `Slide 5 - Leaper vs Go1` |
